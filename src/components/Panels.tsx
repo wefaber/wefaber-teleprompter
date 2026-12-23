@@ -14,7 +14,15 @@ import { LIGHTS, PHONE_CAMERA, type Corner, type Settings } from "../lib/setting
 import type { ModelInfo, ModelProgress } from "../lib/speech";
 import type { Sensitivity } from "../lib/match";
 
-export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Drawer({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
     <aside
       className="island absolute inset-y-4 right-4 z-20 flex w-[min(26rem,calc(100%-2rem))] flex-col overflow-hidden"
@@ -22,7 +30,12 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     >
       <header className="flex items-center justify-between border-b border-[var(--faint)] px-5 pt-4 pb-3">
         <h2 className="m-0 font-display text-xl font-bold">{title}</h2>
-        <button type="button" onClick={onClose} className="grid size-9 place-items-center rounded-full hover:bg-[var(--faint)]" aria-label="Cerrar">
+        <button
+          type="button"
+          onClick={onClose}
+          className="grid size-9 place-items-center rounded-full hover:bg-[var(--faint)]"
+          aria-label="Cerrar"
+        >
           <X className="size-5" />
         </button>
       </header>
@@ -32,7 +45,15 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
 }
 
 /** Qué guion se usa, arriba del índice. */
-export function ScriptPicker({ library, onSelect, onEdit }: { library: Library; onSelect: (id: string) => void; onEdit: () => void }) {
+export function ScriptPicker({
+  library,
+  onSelect,
+  onEdit,
+}: {
+  library: Library;
+  onSelect: (id: string) => void;
+  onEdit: () => void;
+}) {
   return (
     <div className="mb-5 flex items-center gap-2">
       <label htmlFor="script-active" className="sr-only">
@@ -42,7 +63,7 @@ export function ScriptPicker({ library, onSelect, onEdit }: { library: Library; 
         id="script-active"
         value={library.active}
         onChange={(e) => onSelect(e.target.value)}
-        className="min-w-0 flex-1 rounded-md border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5 font-display text-sm font-bold"
+        className="min-w-0 flex-1 rounded-control border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5 font-display text-sm font-bold"
       >
         {library.scripts.map((s) => (
           <option key={s.id} value={s.id}>
@@ -50,41 +71,91 @@ export function ScriptPicker({ library, onSelect, onEdit }: { library: Library; 
           </option>
         ))}
       </select>
-      <button type="button" onClick={onEdit} className="rounded-md border border-[var(--edge)] px-3 py-1.5 text-sm hover:bg-[var(--faint)]">
+      <button
+        type="button"
+        onClick={onEdit}
+        className="rounded-control border border-[var(--edge)] px-3 py-1.5 text-sm hover:bg-[var(--faint)]"
+      >
         Editar
       </button>
     </div>
   );
 }
 
-export function Outline({ doc, index, onJump }: { doc: Doc; index: number; onJump: (i: number) => void }) {
+function OutlinePoint({
+  point,
+  pi,
+  index,
+  onJump,
+}: {
+  point: Doc["points"][number];
+  pi: number;
+  index: number;
+  onJump: (i: number) => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onJump(pi)}
+        aria-current={pi === index ? "step" : undefined}
+        className={`flex w-full items-baseline gap-3 rounded-control px-2 py-1.5 text-left text-script hover:bg-[var(--faint)] ${
+          pi === index
+            ? "bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--ink)]"
+            : pi < index
+              ? "text-[var(--muted)]"
+              : ""
+        }`}
+      >
+        <span className="w-6 shrink-0 font-mono text-xs tabular-nums opacity-70">{pi + 1}</span>
+        <span className="min-w-0">{point.title}</span>
+      </button>
+    </li>
+  );
+}
+
+function OutlineSection({
+  doc,
+  section,
+  si,
+  index,
+  onJump,
+}: {
+  doc: Doc;
+  section: Doc["sections"][number];
+  si: number;
+  index: number;
+  onJump: (i: number) => void;
+}) {
+  return (
+    <li>
+      <p className="eyebrow m-0 mb-2 text-caption text-[var(--muted)]">
+        <span className="font-mono">{String(si + 1).padStart(2, "0")}</span> · {section.title}
+      </p>
+      <ol className="m-0 flex list-none flex-col p-0">
+        {doc.points.map((p, pi) =>
+          p.section !== si ? null : (
+            <OutlinePoint key={p.id} point={p} pi={pi} index={index} onJump={onJump} />
+          ),
+        )}
+      </ol>
+    </li>
+  );
+}
+
+export function Outline({
+  doc,
+  index,
+  onJump,
+}: {
+  doc: Doc;
+  index: number;
+  onJump: (i: number) => void;
+}) {
   return (
     <ol className="m-0 flex list-none flex-col gap-5 p-0">
       {doc.sections.map((s, si) => (
-        <li key={si}>
-          <p className="eyebrow m-0 mb-2 text-[0.72rem] text-[var(--muted)]">
-            <span className="font-mono">{String(si + 1).padStart(2, "0")}</span> · {s.title}
-          </p>
-          <ol className="m-0 flex list-none flex-col p-0">
-            {doc.points.map((p, pi) =>
-              p.section !== si ? null : (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => onJump(pi)}
-                    aria-current={pi === index ? "step" : undefined}
-                    className={`flex w-full items-baseline gap-3 rounded-md px-2 py-1.5 text-left text-[0.95rem] hover:bg-[var(--faint)] ${
-                      pi === index ? "bg-[var(--ink)] text-[var(--bg)] hover:bg-[var(--ink)]" : pi < index ? "text-[var(--muted)]" : ""
-                    }`}
-                  >
-                    <span className="w-6 shrink-0 font-mono text-xs tabular-nums opacity-70">{pi + 1}</span>
-                    <span className="min-w-0">{p.title}</span>
-                  </button>
-                </li>
-              ),
-            )}
-          </ol>
-        </li>
+        <OutlineSection key={si} doc={doc} section={s} si={si} index={index} onJump={onJump} />
       ))}
     </ol>
   );
@@ -107,14 +178,37 @@ type SettingsProps = {
   phone: LinkState | null;
   /** El tamaño con que abrió la cámara, si abrió. */
   cameraMode: string | null;
-  voice: { output: string | null; headphones: boolean; enabled: boolean; error: string | null; test: () => void };
+  voice: {
+    output: string | null;
+    headphones: boolean;
+    enabled: boolean;
+    error: string | null;
+    test: () => void;
+  };
   /** Escuchando: no se puede medir la PC mientras tanto. */
   listening: boolean;
 };
 
 const mb = (n: number) => `${Math.round(n / 1_048_576)} MB`;
 
-export function SettingsPanel({ settings, onChange, engine, inputs, model, progress, modelError, onDownload, llmOk, llmError, cameras, mics, cameraMode, phone, voice, listening }: SettingsProps) {
+export function SettingsPanel({
+  settings,
+  onChange,
+  engine,
+  inputs,
+  model,
+  progress,
+  modelError,
+  onDownload,
+  llmOk,
+  llmError,
+  cameras,
+  mics,
+  cameraMode,
+  phone,
+  voice,
+  listening,
+}: SettingsProps) {
   const isPhone = settings.cameraDevice === PHONE_CAMERA;
   return (
     <div>
@@ -130,12 +224,14 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
             >
               <span
                 className={`block aspect-square w-full rounded-lg border ${
-                  settings.light.toLowerCase() === l.color.toLowerCase() ? "border-[var(--ink)] border-2" : "border-[var(--edge)]"
+                  settings.light.toLowerCase() === l.color.toLowerCase()
+                    ? "border-[var(--ink)] border-2"
+                    : "border-[var(--edge)]"
                 }`}
                 style={{ background: l.color }}
               />
               {l.label}
-              <span className="font-mono text-[0.65rem] text-[var(--muted)]">{l.kelvin}</span>
+              <span className="font-mono text-meta text-[var(--muted)]">{l.kelvin}</span>
             </button>
           ))}
         </div>
@@ -146,15 +242,42 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
             type="color"
             value={settings.light}
             onChange={(e) => onChange({ light: e.target.value })}
-            className="h-8 w-14 cursor-pointer rounded border border-[var(--edge)] bg-transparent"
+            className="h-8 w-14 cursor-pointer rounded-tight border border-[var(--edge)] bg-transparent"
           />
         </label>
-        <Range id="brightness" label="Brillo" value={settings.brightness} min={20} max={100} step={1} unit="%" onChange={(v) => onChange({ brightness: v })} />
+        <Range
+          id="brightness"
+          label="Brillo"
+          value={settings.brightness}
+          min={20}
+          max={100}
+          step={1}
+          unit="%"
+          onChange={(v) => onChange({ brightness: v })}
+        />
       </Group>
 
       <Group label="Texto">
-        <Range id="text-scale" label="Tamaño" value={settings.textScale} min={0.6} max={1.8} step={0.05} unit="x" onChange={(v) => onChange({ textScale: v })} />
-        <Range id="text-width" label="Ancho" value={settings.width} min={36} max={92} step={1} unit="%" onChange={(v) => onChange({ width: v })} />
+        <Range
+          id="text-scale"
+          label="Tamaño"
+          value={settings.textScale}
+          min={0.6}
+          max={1.8}
+          step={0.05}
+          unit="x"
+          onChange={(v) => onChange({ textScale: v })}
+        />
+        <Range
+          id="text-width"
+          label="Ancho"
+          value={settings.width}
+          min={36}
+          max={92}
+          step={1}
+          unit="%"
+          onChange={(v) => onChange({ width: v })}
+        />
         <Segmented
           label="Posición"
           value={settings.position}
@@ -167,9 +290,19 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
         />
         {settings.position === "camara" && (
           <>
-            <Range id="lens-x" label="Dónde está la cámara" value={settings.lensX} min={0} max={100} step={1} unit="%" onChange={(v) => onChange({ lensX: v })} />
+            <Range
+              id="lens-x"
+              label="Dónde está la cámara"
+              value={settings.lensX}
+              min={0}
+              max={100}
+              step={1}
+              unit="%"
+              onChange={(v) => onChange({ lensX: v })}
+            />
             <p className="m-0 text-xs text-[var(--muted)]">
-              Una columna angosta justo debajo del lente: cuanto más cerca lees, menos se nota que no mirás a cámara. La marca de arriba tiene que quedar debajo del teléfono.
+              Una columna angosta justo debajo del lente: cuanto más cerca lees, menos se nota que
+              no mirás a cámara. La marca de arriba tiene que quedar debajo del teléfono.
             </p>
           </>
         )}
@@ -194,8 +327,15 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
           ]}
           onChange={(v) => onChange({ sensitivity: v })}
         />
-        <p className="m-0 text-xs text-[var(--muted)]">Baja pide más palabras del punto nuevo antes de saltar. Alta salta con menos.</p>
-        <Toggle id="transcript" label="Mostrar lo que escucha" checked={settings.transcript} onChange={(v) => onChange({ transcript: v })} />
+        <p className="m-0 text-xs text-[var(--muted)]">
+          Baja pide más palabras del punto nuevo antes de saltar. Alta salta con menos.
+        </p>
+        <Toggle
+          id="transcript"
+          label="Mostrar lo que escucha"
+          checked={settings.transcript}
+          onChange={(v) => onChange({ transcript: v })}
+        />
       </Group>
 
       <Group label="Coach">
@@ -241,7 +381,7 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
                   id="voice"
                   value={settings.voice}
                   onChange={(e) => onChange({ voice: e.target.value })}
-                  className="min-w-0 flex-1 rounded-md border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
+                  className="min-w-0 flex-1 rounded-control border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
                 >
                   {VOICES.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -249,7 +389,11 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
                     </option>
                   ))}
                 </select>
-                <button type="button" onClick={voice.test} className="rounded-md border border-[var(--edge)] px-3 py-1.5 hover:bg-[var(--faint)]">
+                <button
+                  type="button"
+                  onClick={voice.test}
+                  className="rounded-control border border-[var(--edge)] px-3 py-1.5 hover:bg-[var(--faint)]"
+                >
                   Probar
                 </button>
               </span>
@@ -282,7 +426,7 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
                 id="camera-device"
                 value={settings.cameraDevice}
                 onChange={(e) => onChange({ cameraDevice: e.target.value })}
-                className="rounded-md border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
+                className="rounded-control border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
               >
                 <option value="">La predeterminada</option>
                 <option value={PHONE_CAMERA}>iPhone, por la red (QR)</option>
@@ -306,7 +450,8 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
                   onChange={(v) => onChange({ phoneFacing: v })}
                 />
                 <p className="m-0 text-xs text-[var(--muted)]">
-                  La trasera tiene mejor imagen; el guion queda en el monitor. Con la frontal, el iPhone muestra el punto actual pegado al lente.
+                  La trasera tiene mejor imagen; el guion queda en el monitor. Con la frontal, el
+                  iPhone muestra el punto actual pegado al lente.
                 </p>
                 <span className="text-sm">Cómo llega el teléfono</span>
                 <Segmented<PhoneRoute>
@@ -345,25 +490,26 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
                 </p>
               </>
             ) : (
-            <label htmlFor="camera-mode" className="flex flex-col gap-1 text-sm">
-              Resolución de captura
-              <select
-                id="camera-mode"
-                value={settings.cameraMode}
-                onChange={(e) => onChange({ cameraMode: e.target.value })}
-                className="rounded-md border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
-              >
-                <option value="">Automática{cameraMode ? ` (${cameraMode})` : ""}</option>
-                {CAPTURE_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <span className="text-xs text-[var(--muted)]">
-                Tiene que coincidir con la del cliente de DroidCam; si no, la imagen sale verde. En Automática prueba hasta que llega imagen.
-              </span>
-            </label>
+              <label htmlFor="camera-mode" className="flex flex-col gap-1 text-sm">
+                Resolución de captura
+                <select
+                  id="camera-mode"
+                  value={settings.cameraMode}
+                  onChange={(e) => onChange({ cameraMode: e.target.value })}
+                  className="rounded-control border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
+                >
+                  <option value="">Automática{cameraMode ? ` (${cameraMode})` : ""}</option>
+                  {CAPTURE_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs text-[var(--muted)]">
+                  Tiene que coincidir con la del cliente de DroidCam; si no, la imagen sale verde.
+                  En Automática prueba hasta que llega imagen.
+                </span>
+              </label>
             )}
             <span className="text-sm">Formato</span>
             <Segmented<Aspect>
@@ -376,7 +522,10 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
             <Segmented<`${Rotation}`>
               label="Girar"
               value={`${settings.cameraRotate}`}
-              options={(["0", "90", "180", "270"] as const).map((r) => ({ value: r, label: `${r}°` }))}
+              options={(["0", "90", "180", "270"] as const).map((r) => ({
+                value: r,
+                label: `${r}°`,
+              }))}
               onChange={(v) => onChange({ cameraRotate: Number(v) as Rotation })}
             />
             <span className="text-sm">Esquina</span>
@@ -391,9 +540,30 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
               ]}
               onChange={(v) => onChange({ cameraCorner: v })}
             />
-            <Range id="camera-width" label="Tamaño" value={settings.cameraWidth} min={14} max={60} step={1} unit="%" onChange={(v) => onChange({ cameraWidth: v })} />
-            <Toggle id="camera-mirror" label="Espejo" hint="Como un espejo, más fácil para acomodarte. No cambia lo que se graba." checked={settings.cameraMirror} onChange={(v) => onChange({ cameraMirror: v })} />
-            <Toggle id="camera-guides" label="Guías" hint="Tercios y, en 9:16, lo que tapa la interfaz de un reel." checked={settings.cameraGuides} onChange={(v) => onChange({ cameraGuides: v })} />
+            <Range
+              id="camera-width"
+              label="Tamaño"
+              value={settings.cameraWidth}
+              min={14}
+              max={60}
+              step={1}
+              unit="%"
+              onChange={(v) => onChange({ cameraWidth: v })}
+            />
+            <Toggle
+              id="camera-mirror"
+              label="Espejo"
+              hint="Como un espejo, más fácil para acomodarte. No cambia lo que se graba."
+              checked={settings.cameraMirror}
+              onChange={(v) => onChange({ cameraMirror: v })}
+            />
+            <Toggle
+              id="camera-guides"
+              label="Guías"
+              hint="Tercios y, en 9:16, lo que tapa la interfaz de un reel."
+              checked={settings.cameraGuides}
+              onChange={(v) => onChange({ cameraGuides: v })}
+            />
             <Toggle
               id="camera-advice"
               label="Consejos de cámara"
@@ -407,8 +577,9 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
 
       <Group label="Grabación">
         <p className="m-0 text-xs text-[var(--muted)]">
-          G graba el video de la vista previa y el micrófono a <span className="font-mono">Videos\Apuntador</span>, cuadro completo, sin el
-          recorte ni el espejo.
+          G graba el video de la vista previa y el micrófono a{" "}
+          <span className="font-mono">Videos\Apuntador</span>, cuadro completo, sin el recorte ni el
+          espejo.
         </p>
         <label htmlFor="record-mic" className="flex flex-col gap-1 text-sm">
           Micrófono
@@ -416,7 +587,7 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
             id="record-mic"
             value={settings.recordMic}
             onChange={(e) => onChange({ recordMic: e.target.value })}
-            className="rounded-md border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
+            className="rounded-control border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
           >
             <option value="">El predeterminado</option>
             {mics.map((m, i) => (
@@ -425,7 +596,9 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
               </option>
             ))}
           </select>
-          <span className="text-xs text-[var(--muted)]">Se graba tal cual: sin cancelar eco, sin quitar ruido, sin ganancia automática.</span>
+          <span className="text-xs text-[var(--muted)]">
+            Se graba tal cual: sin cancelar eco, sin quitar ruido, sin ganancia automática.
+          </span>
         </label>
         <span className="text-sm">Archivo</span>
         <Segmented<Container>
@@ -438,7 +611,8 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
           onChange={(v) => onChange({ recordContainer: v })}
         />
         <p className="m-0 text-xs text-[var(--muted)]">
-          MKV guarda el audio en PCM y no se pierde si algo se cuelga; para editores que no lo abren, se pasa a MOV sin recomprimir. MP4 va con AAC.
+          MKV guarda el audio en PCM y no se pierde si algo se cuelga; para editores que no lo
+          abren, se pasa a MOV sin recomprimir. MP4 va con AAC.
         </p>
         <span className="text-sm">Calidad del video</span>
         <Segmented<"20" | "40" | "80">
@@ -464,7 +638,7 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
               id="device"
               value={settings.device}
               onChange={(e) => onChange({ device: e.target.value })}
-              className="rounded-md border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
+              className="rounded-control border border-[var(--edge)] bg-[var(--bg)] px-2 py-1.5"
             >
               <option value="">El predeterminado de Windows</option>
               {inputs.map((d) => (
@@ -481,12 +655,12 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
               Modelo <span className="font-mono text-xs">{model.name}</span>:{" "}
               <strong>{model.present ? "listo" : "sin bajar"}</strong>
             </p>
-            <p className="m-0 break-all font-mono text-[0.7rem] text-[var(--muted)]">{model.path}</p>
+            <p className="m-0 break-all font-mono text-path text-[var(--muted)]">{model.path}</p>
             {!model.present && !progress && (
               <button
                 type="button"
                 onClick={onDownload}
-                className="flex items-center justify-center gap-2 rounded-md bg-[var(--ink)] px-3 py-2 text-[var(--bg)]"
+                className="flex items-center justify-center gap-2 rounded-control bg-[var(--ink)] px-3 py-2 text-[var(--bg)]"
               >
                 <Download className="size-4" /> Bajar el modelo (unos 670 MB)
               </button>
@@ -496,7 +670,11 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
                 <div className="h-1.5 overflow-hidden rounded-full bg-[var(--faint)]">
                   <div
                     className="h-full bg-[var(--ink)] transition-[width]"
-                    style={{ width: progress.total ? `${(progress.downloaded / progress.total) * 100}%` : "100%" }}
+                    style={{
+                      width: progress.total
+                        ? `${(progress.downloaded / progress.total) * 100}%`
+                        : "100%",
+                    }}
                   />
                 </div>
                 <span className="font-mono text-xs tabular-nums text-[var(--muted)]">
@@ -514,7 +692,14 @@ export function SettingsPanel({ settings, onChange, engine, inputs, model, progr
             </p>
           </div>
         )}
-        {model && <EngineSettings settings={settings} onChange={onChange} modelPresent={model.present} listening={listening} />}
+        {model && (
+          <EngineSettings
+            settings={settings}
+            onChange={onChange}
+            modelPresent={model.present}
+            listening={listening}
+          />
+        )}
       </Group>
 
       <Group label="Actualizaciones">

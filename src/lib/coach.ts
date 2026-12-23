@@ -80,7 +80,10 @@ export class Coach {
     if (!this.base) {
       const withPitch = this.all.filter((x) => x.f0Hz !== null);
       if (withPitch.length >= BASELINE_UTTERANCES) {
-        this.base = { f0: median(withPitch.map((x) => x.f0Hz!)), db: median(this.all.map((x) => x.levelDb)) };
+        this.base = {
+          f0: median(withPitch.map((x) => x.f0Hz!)),
+          db: median(this.all.map((x) => x.levelDb)),
+        };
       }
     }
     return this.decide(u.t);
@@ -92,7 +95,12 @@ export class Coach {
   }
 
   /** Resumen de una sección, para la devolución de DeepSeek y las notas. */
-  summary(section: number): { wpm: number | null; toneSt: number | null; spreadSt: number | null; seconds: number } {
+  summary(section: number): {
+    wpm: number | null;
+    toneSt: number | null;
+    spreadSt: number | null;
+    seconds: number;
+  } {
     const us = this.all.filter((u) => u.section === section);
     return {
       wpm: wpm(us),
@@ -124,41 +132,73 @@ export class Coach {
 
   private decide(now: number): Hint | null {
     const w = this.window(now);
-    const talked = w.reduce((a, u) => a + u.speechS, 0);
-    if (talked < 8) return null;
+    if (w.reduce((a, u) => a + u.speechS, 0) < 8) return null;
+    for (const h of this.candidates(w, now)) if (this.allow(h.kind, now)) return h;
+    return null;
+  }
 
-    const candidates: Hint[] = [];
+  private candidates(w: Utterance[], now: number): Hint[] {
+    return [
+      this.rateHint(w, now),
+      this.toneHint(w, now),
+      this.spreadHint(w, now),
+      this.volumeHint(w, now),
+    ].filter((h): h is Hint => h !== null);
+  }
+
+  private rateHint(w: Utterance[], now: number): Hint | null {
     const rate = wpm(w);
     if (rate !== null && rate > this.options.fastWpm) {
-      candidates.push({ kind: "ritmo", text: `Vas rápido: ${rate} palabras por minuto. Respirá entre ideas.`, say: "Más lento", t: now });
-    } else if (rate !== null && rate < this.options.slowWpm) {
-      candidates.push({ kind: "ritmo", text: `Vas lento: ${rate} palabras por minuto. Podés soltarte un poco.`, say: "Un poco más rápido", t: now });
-    }
-
-    const tone = this.toneSt(w);
-    if (tone !== null && tone > 2.5) {
-      candidates.push({
-        kind: "tono",
-        text: `Tono más alto que tu base (+${tone.toFixed(1)} semitonos). Bajalo y aflojá los hombros.`,
-        say: "Bajá el tono",
+      return {
+        kind: "ritmo",
+        text: `Vas rápido: ${rate} palabras por minuto. Respirá entre ideas.`,
+        say: "Más lento",
         t: now,
-      });
+      };
     }
-
-    const sp = spread(w);
-    if (sp !== null && sp < 1.3) {
-      candidates.push({ kind: "expresion", text: "Voz plana: subí y bajá el tono para marcar lo importante.", say: "Más expresión", t: now });
+    if (rate !== null && rate < this.options.slowWpm) {
+      return {
+        kind: "ritmo",
+        text: `Vas lento: ${rate} palabras por minuto. Podés soltarte un poco.`,
+        say: "Un poco más rápido",
+        t: now,
+      };
     }
-
-    if (this.base) {
-      const db = median(w.map((u) => u.levelDb));
-      if (db < this.base.db - 6) {
-        candidates.push({ kind: "volumen", text: "Estás bajando el volumen. Proyectá hacia la cámara.", say: "Más fuerte", t: now });
-      }
-    }
-
-    for (const h of candidates) if (this.allow(h.kind, now)) return h;
     return null;
+  }
+
+  private toneHint(w: Utterance[], now: number): Hint | null {
+    const tone = this.toneSt(w);
+    if (tone === null || tone <= 2.5) return null;
+    return {
+      kind: "tono",
+      text: `Tono más alto que tu base (+${tone.toFixed(1)} semitonos). Bajalo y aflojá los hombros.`,
+      say: "Bajá el tono",
+      t: now,
+    };
+  }
+
+  private spreadHint(w: Utterance[], now: number): Hint | null {
+    const sp = spread(w);
+    if (sp === null || sp >= 1.3) return null;
+    return {
+      kind: "expresion",
+      text: "Voz plana: subí y bajá el tono para marcar lo importante.",
+      say: "Más expresión",
+      t: now,
+    };
+  }
+
+  private volumeHint(w: Utterance[], now: number): Hint | null {
+    if (!this.base) return null;
+    const db = median(w.map((u) => u.levelDb));
+    if (db >= this.base.db - 6) return null;
+    return {
+      kind: "volumen",
+      text: "Estás bajando el volumen. Proyectá hacia la cámara.",
+      say: "Más fuerte",
+      t: now,
+    };
   }
 }
 

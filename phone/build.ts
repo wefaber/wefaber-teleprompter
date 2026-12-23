@@ -13,5 +13,10 @@ if (!result.success) {
   for (const log of result.logs) console.error(log);
   process.exit(1);
 }
-await Bun.write(`${root}dist-phone/index.html`, Bun.file(`${root}phone/index.html`));
+const phoneCss = await Bun.file(`${root}phone/phone.css`).text();
+const phoneHtml = (await Bun.file(`${root}phone/index.html`).text()).replace(
+  "/* __PHONE_CSS__ */",
+  () => phoneCss,
+);
+await Bun.write(`${root}dist-phone/index.html`, phoneHtml);
 console.log("dist-phone listo");

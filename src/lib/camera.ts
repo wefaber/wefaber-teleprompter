@@ -82,7 +82,8 @@ function emptyGreen(r: number, g: number, b: number): boolean {
 export function isEmptyFrame({ data, width, height }: Frame): boolean {
   const n = width * height;
   let hits = 0;
-  for (let i = 0; i < n; i++) if (emptyGreen(data[i * 4]!, data[i * 4 + 1]!, data[i * 4 + 2]!)) hits++;
+  for (let i = 0; i < n; i++)
+    if (emptyGreen(data[i * 4]!, data[i * 4 + 1]!, data[i * 4 + 2]!)) hits++;
   return n > 0 && hits / n > 0.9;
 }
 
@@ -96,7 +97,24 @@ function percentile(hist: Uint32Array, total: number, p: number): number {
   return hist.length - 1;
 }
 
-export function analyzeFrame({ data, width, height }: Frame): FrameStats {
+const isCenter = (fx: number, fy: number) => fx >= 0.3 && fx < 0.7 && fy >= 0.25 && fy < 0.75;
+const isBorder = (fx: number, fy: number) => fx < 0.15 || fx >= 0.85 || fy < 0.15 || fy >= 0.85;
+
+type FrameScan = {
+  y: Float32Array;
+  hist: Uint32Array;
+  borderHist: Uint32Array;
+  floorHist: Uint32Array;
+  sum: number;
+  clipped: number;
+  empty: number;
+  center: number;
+  centerN: number;
+  border: number;
+  borderN: number;
+};
+
+function scanFrame({ data, width, height }: Frame): FrameScan {
   const n = width * height;
   const y = new Float32Array(n);
   const hist = new Uint32Array(256);
@@ -125,10 +143,10 @@ export function analyzeFrame({ data, width, height }: Frame): FrameStats {
       if (emptyGreen(r, g, b)) empty++;
       const fx = col / width;
       const fy = row / height;
-      if (fx >= 0.3 && fx < 0.7 && fy >= 0.25 && fy < 0.75) {
+      if (isCenter(fx, fy)) {
         center += l;
         centerN++;
-      } else if (fx < 0.15 || fx >= 0.85 || fy < 0.15 || fy >= 0.85) {
+      } else if (isBorder(fx, fy)) {
         border += l;
         borderN++;
         borderHist[Math.min(255, Math.round(l))]!++;
@@ -136,28 +154,32 @@ export function analyzeFrame({ data, width, height }: Frame): FrameStats {
     }
   }
 
-  const p2 = percentile(hist, n, 0.02);
-  const p98 = percentile(hist, n, 0.98);
-  const light = percentile(borderHist, borderN, 0.75);
+  return { y, hist, borderHist, floorHist, sum, clipped, empty, center, centerN, border, borderN };
+}
 
-  // Color en lo claro del fondo, lejos de la cara: la piel tira siempre a
-  // cálido y, con el monitor de frente, suele ser lo más claro del cuadro.
+function warmthTotals(
+  { data, width, height }: Frame,
+  y: Float32Array,
+  light: number,
+): { wr: number; wb: number; wl: number } {
+  const n = width * height;
   let wr = 0;
   let wb = 0;
   let wl = 0;
   for (let i = 0; i < n; i++) {
     const fx = (i % width) / width;
     const fy = Math.floor(i / width) / height;
-    if (!(fx < 0.15 || fx >= 0.85 || fy < 0.15 || fy >= 0.85)) continue;
+    if (!isBorder(fx, fy)) continue;
     const l = y[i]!;
     if (l < light || l >= 245) continue;
     wr += data[i * 4]!;
     wb += data[i * 4 + 2]!;
     wl += l;
   }
+  return { wr, wb, wl };
+}
 
-  // Gradiente: el percentil 99 son los bordes más marcados (ojos, pelo,
-  // ropa). Enfocado, un borde cruza todo el contraste en uno o dos píxeles.
+function edgePercentile(y: Float32Array, width: number, height: number): number {
   const grads = new Uint32Array(256);
   let gn = 0;
   for (let row = 1; row < height - 1; row++) {
@@ -169,17 +191,34 @@ export function analyzeFrame({ data, width, height }: Frame): FrameStats {
       gn++;
     }
   }
-  const edge = gn ? percentile(grads, gn, 0.99) : 0;
+  return gn ? percentile(grads, gn, 0.99) : 0;
+}
+
+export function analyzeFrame(frame: Frame): FrameStats {
+  const { width, height } = frame;
+  const n = width * height;
+  const scan = scanFrame(frame);
+  const p2 = percentile(scan.hist, n, 0.02);
+  const p98 = percentile(scan.hist, n, 0.98);
+  const light = percentile(scan.borderHist, scan.borderN, 0.75);
+
+  // Color en lo claro del fondo, lejos de la cara: la piel tira siempre a
+  // cálido y, con el monitor de frente, suele ser lo más claro del cuadro.
+  const { wr, wb, wl } = warmthTotals(frame, scan.y, light);
+
+  // Gradiente: el percentil 99 son los bordes más marcados (ojos, pelo,
+  // ropa). Enfocado, un borde cruza todo el contraste en uno o dos píxeles.
+  const edge = edgePercentile(scan.y, width, height);
 
   return {
-    mean: n ? sum / n : 0,
-    empty: n ? empty / n : 0,
+    mean: n ? scan.sum / n : 0,
+    empty: n ? scan.empty / n : 0,
     p2,
     p98,
-    clipped: n ? clipped / n : 0,
-    floor: percentile(floorHist, n, 0.03),
-    center: centerN ? center / centerN : 0,
-    border: borderN ? border / borderN : 0,
+    clipped: n ? scan.clipped / n : 0,
+    floor: percentile(scan.floorHist, n, 0.03),
+    center: scan.centerN ? scan.center / scan.centerN : 0,
+    border: scan.borderN ? scan.border / scan.borderN : 0,
     sharpness: edge / Math.max(24, p98 - p2),
     warmth: wl ? (wr - wb) / wl : 0,
   };
@@ -187,7 +226,15 @@ export function analyzeFrame({ data, width, height }: Frame): FrameStats {
 
 export type CameraHint = { id: CameraIssue; text: string; say: string };
 
-export type CameraIssue = "sin-imagen" | "oscuro" | "quemado" | "contraluz" | "lente" | "foco" | "calido" | "frio";
+export type CameraIssue =
+  | "sin-imagen"
+  | "oscuro"
+  | "quemado"
+  | "contraluz"
+  | "lente"
+  | "foco"
+  | "calido"
+  | "frio";
 
 export type CameraContext = { brightness: number };
 
@@ -207,7 +254,8 @@ const RULES: Rule[] = [
     id: "sin-imagen",
     test: (s) => (s.mean < 6 && s.p98 < 12) || s.empty > 0.9,
     say: "Se cortó la cámara",
-    text: () => "La cámara no manda imagen. Revisá que DroidCam esté conectado y no hayas cambiado su resolución.",
+    text: () =>
+      "La cámara no manda imagen. Revisá que DroidCam esté conectado y no hayas cambiado su resolución.",
   },
   {
     id: "oscuro",
@@ -231,7 +279,8 @@ const RULES: Rule[] = [
     id: "contraluz",
     test: (s) => s.border - s.center > 55 && s.center < 120,
     say: "Estás a contraluz",
-    text: () => "Estás a contraluz: lo de atrás tiene más luz que tu cara. Cerrá la cortina o girá la cámara.",
+    text: () =>
+      "Estás a contraluz: lo de atrás tiene más luz que tu cara. Cerrá la cortina o girá la cámara.",
   },
   {
     id: "lente",
@@ -243,7 +292,8 @@ const RULES: Rule[] = [
     id: "foco",
     test: (s) => s.sharpness < 0.12 && s.p98 - s.p2 > 60,
     say: "Fuera de foco",
-    text: () => "La imagen está blanda. Tocá tu cara en el teléfono para enfocar, o limpiá la lente.",
+    text: () =>
+      "La imagen está blanda. Tocá tu cara en el teléfono para enfocar, o limpiá la lente.",
   },
   {
     id: "calido",
@@ -272,7 +322,12 @@ export type CameraCoachOptions = {
   gapMs: number;
 };
 
-export const DEFAULT_CAMERA_COACH: CameraCoachOptions = { window: 5, agree: 4, repeatMs: 90_000, gapMs: 20_000 };
+export const DEFAULT_CAMERA_COACH: CameraCoachOptions = {
+  window: 5,
+  agree: 4,
+  repeatMs: 90_000,
+  gapMs: 20_000,
+};
 
 /**
  * Decide sobre varios cuadros seguidos: un gesto, una mano delante o un
@@ -298,7 +353,8 @@ export class CameraCoach {
       const seen = this.recent.filter(rule.test).length;
       if (seen < this.options.agree) continue;
       // El primer problema que se ve es el que manda, aunque se haya dicho hace poco.
-      if (now - (this.last.get(rule.id) ?? -Infinity) < (rule.repeatMs ?? this.options.repeatMs)) return null;
+      if (now - (this.last.get(rule.id) ?? -Infinity) < (rule.repeatMs ?? this.options.repeatMs))
+        return null;
       this.last.set(rule.id, now);
       this.lastAny = now;
       return { id: rule.id, text: rule.text(context), say: rule.say };

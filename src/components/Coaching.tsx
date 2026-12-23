@@ -67,7 +67,7 @@ export function Notes({ notes, doc, tones, llm }: { notes: Note[]; doc: Doc; ton
       ))}
       {tones && (
         <section>
-          <h3 className="eyebrow m-0 mb-3 text-[0.72rem] font-bold text-[var(--muted)]">Tono por sección</h3>
+          <h3 className="eyebrow m-0 mb-3 text-caption font-bold text-[var(--muted)]">Tono por sección</h3>
           <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             {doc.sections.map((s, i) => (
               <div key={i} className="contents">

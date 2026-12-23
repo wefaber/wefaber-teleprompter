@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
     <fieldset className="m-0 mt-6 flex min-w-0 flex-col gap-3 border-0 p-0">
-      <legend className="eyebrow mb-3 p-0 text-[0.72rem] font-bold text-[var(--muted)]">{label}</legend>
+      <legend className="eyebrow mb-3 p-0 text-caption font-bold text-[var(--muted)]">{label}</legend>
       {children}
     </fieldset>
   );
@@ -31,7 +31,7 @@ export function Segmented<T extends string>({
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`flex-1 rounded-md px-3 py-1.5 text-sm ${value === o.value ? "bg-[var(--ink)] text-[var(--bg)]" : "hover:bg-[var(--faint)]"}`}
+          className={`flex-1 rounded-control px-3 py-1.5 text-sm ${value === o.value ? "bg-[var(--ink)] text-[var(--bg)]" : "hover:bg-[var(--faint)]"}`}
         >
           {o.label}
         </button>

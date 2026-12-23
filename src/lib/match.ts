@@ -45,41 +45,50 @@ type Key = { stems: string[]; weight: number; bullet: number | null };
 
 export type PointIndex = { keys: Key[]; bullets: string[][] };
 
-export function buildIndex(doc: Doc): PointIndex[] {
-  const raw = doc.points.map((p, pi) => {
-    const keys: Key[] = [];
-    // Nombrar la sección ("ahora, privacidad") lleva a su primer punto.
-    const section = doc.sections[p.section];
-    if (section && section.first === pi && section.title !== p.title) {
-      for (const s of contentStems(section.title)) keys.push({ stems: [s], weight: 2, bullet: null });
-    }
-    for (const k of p.keys) {
-      const stems = words(k).map(stem);
-      if (stems.length) keys.push({ stems, weight: 3, bullet: null });
-    }
-    for (const s of contentStems(p.title)) keys.push({ stems: [s], weight: 2, bullet: null });
-    const bullets = p.bullets.map((b) => contentStems(b));
-    bullets.forEach((stems, bi) => {
-      for (const s of stems) keys.push({ stems: [s], weight: 1, bullet: bi });
-    });
-    return { keys, bullets };
-  });
+type RawPoint = { keys: Key[]; bullets: string[][] };
 
-  // Una clave que aparece en muchos puntos dice poco de cuál es.
+const keyId = (k: Key) => k.stems.join(" ");
+
+function rawPoint(doc: Doc, p: Doc["points"][number], pi: number): RawPoint {
+  const keys: Key[] = [];
+  // Nombrar la sección ("ahora, privacidad") lleva a su primer punto.
+  const section = doc.sections[p.section];
+  if (section && section.first === pi && section.title !== p.title) {
+    for (const s of contentStems(section.title)) keys.push({ stems: [s], weight: 2, bullet: null });
+  }
+  for (const k of p.keys) {
+    const stems = words(k).map(stem);
+    if (stems.length) keys.push({ stems, weight: 3, bullet: null });
+  }
+  for (const s of contentStems(p.title)) keys.push({ stems: [s], weight: 2, bullet: null });
+  const bullets = p.bullets.map((b) => contentStems(b));
+  bullets.forEach((stems, bi) => {
+    for (const s of stems) keys.push({ stems: [s], weight: 1, bullet: bi });
+  });
+  return { keys, bullets };
+}
+
+function documentFrequency(raw: RawPoint[]): Map<string, number> {
   const df = new Map<string, number>();
   for (const p of raw) {
-    for (const id of new Set(p.keys.map((k) => k.stems.join(" ")))) df.set(id, (df.get(id) ?? 0) + 1);
+    for (const id of new Set(p.keys.map(keyId))) df.set(id, (df.get(id) ?? 0) + 1);
   }
+  return df;
+}
+
+function normalizeKey(k: Key, df: Map<string, number>, n: number, norm: number): Key {
+  return { ...k, weight: (k.weight * Math.log(1 + n / (df.get(keyId(k)) ?? 1))) / norm };
+}
+
+export function buildIndex(doc: Doc): PointIndex[] {
+  const raw = doc.points.map((p, pi) => rawPoint(doc, p, pi));
+  // Una clave que aparece en muchos puntos dice poco de cuál es.
+  const df = documentFrequency(raw);
   const n = Math.max(raw.length, 1);
   const norm = Math.log(1 + n);
   return raw.map((p) => ({
     bullets: p.bullets,
-    keys: dedupe(
-      p.keys.map((k) => ({
-        ...k,
-        weight: (k.weight * Math.log(1 + n / (df.get(k.stems.join(" ")) ?? 1))) / norm,
-      })),
-    ),
+    keys: dedupe(p.keys.map((k) => normalizeKey(k, df, n, norm))),
   }));
 }
 
@@ -160,6 +169,82 @@ export type Snapshot = { index: number; covered: ReadonlySet<number> };
 /** Tiempo máximo entre las dos frases que confirman un salto. */
 const CONFIRM_MS = 12_000;
 
+type Candidate = { index: number; reach: number; hits: number; threshold: number };
+type Level = { hits: number; threshold: number };
+
+function markCovered(current: PointIndex, sincePoint: string[], covered: Set<number>): void {
+  current.bullets.forEach((stems, bi) => {
+    if (covered.has(bi) || stems.length === 0) return;
+    const need = Math.min(2, Math.max(1, Math.ceil(stems.length * 0.4)));
+    const got = new Set(stems.filter((s) => sincePoint.includes(s))).size;
+    if (got >= need) covered.add(bi);
+  });
+}
+
+function recentFresh(
+  heard: Heard[],
+  interim: string[],
+  since: number,
+  now: number,
+  windowMs: number,
+): Fresh[] {
+  // Lo recién dicho pesa entero y se apaga en unos segundos: el cambio de
+  // tema se nota aunque antes se haya hablado mucho del punto actual.
+  const tau = windowMs / 3;
+  return [
+    ...heard
+      .filter((h) => h.t >= since && now - h.t <= windowMs)
+      .map((h) => ({ stem: h.stem, w: Math.exp(-(now - h.t) / tau) })),
+    ...interim.map((stem) => ({ stem, w: 1 })),
+  ];
+}
+
+function pickTarget(
+  targets: Candidate[],
+  recent: Fresh[],
+  here: number,
+  idx: PointIndex[],
+): { index: number; value: number } | null {
+  let best: { index: number; value: number } | null = null;
+  for (const t of targets) {
+    const cand = idx[t.index];
+    if (!cand) continue;
+    const { score: s, hits } = score(cand, recent);
+    const value = s * t.reach;
+    // La distancia pesa para elegir entre candidatos, no para ganarle al actual.
+    if (hits < t.hits || value < t.threshold || s <= here * 1.2) continue;
+    if (!best || value > best.value) best = { index: t.index, value };
+  }
+  return best;
+}
+
+function nearTargets(
+  index: number,
+  flags: { done: boolean; only: boolean },
+  level: Level,
+): Candidate[] {
+  const { done, only } = flags;
+  return REACH.filter(([offset]) => !only || offset === 1).map(([offset, reach]) => {
+    // Con todo lo del punto dicho, pasar al siguiente pide menos.
+    const easy = offset === 1 && done;
+    return {
+      index: index + offset,
+      reach,
+      hits: easy ? Math.max(1, level.hits - 1) : level.hits,
+      threshold: easy ? level.threshold * 0.6 : level.threshold,
+    };
+  });
+}
+
+function farTargets(index: number, only: boolean, level: Level, idx: PointIndex[]): Candidate[] {
+  if (only) return [];
+  // Lejos solo hacia adelante y con evidencia clara: cambiar de tema de
+  // golpe pasa, pero volver atrás varios puntos casi siempre es una mención.
+  return idx
+    .map((_, i) => ({ index: i, reach: 1, hits: level.hits + 2, threshold: level.threshold * 1.8 }))
+    .filter((t) => t.index > index + 3);
+}
+
 export class Tracker {
   private idx: PointIndex[];
   private sections: number[];
@@ -209,7 +294,8 @@ export class Tracker {
     this.interim = [];
     // Nada de lo que tenga más de un minuto vuelve a servir.
     const cutoff = now - 60_000;
-    if (this.heard.length && this.heard[0]!.t < cutoff) this.heard = this.heard.filter((h) => h.t >= cutoff);
+    if (this.heard.length && this.heard[0]!.t < cutoff)
+      this.heard = this.heard.filter((h) => h.t >= cutoff);
     return this.evaluate(now, true);
   }
 
@@ -247,61 +333,22 @@ export class Tracker {
 
     // Viñetas: se acumulan desde que se entró al punto.
     const sincePoint = this.heardSince(this.since);
-    current.bullets.forEach((stems, bi) => {
-      if (this.covered.has(bi) || stems.length === 0) return;
-      const need = Math.min(2, Math.max(1, Math.ceil(stems.length * 0.4)));
-      const got = new Set(stems.filter((s) => sincePoint.includes(s))).size;
-      if (got >= need) this.covered.add(bi);
-    });
+    markCovered(current, sincePoint, this.covered);
 
     if (!this.options.auto || now - this.entered < this.options.minDwellMs) return this.snapshot();
 
-    // Lo recién dicho pesa entero y se apaga en unos segundos: el cambio de
-    // tema se nota aunque antes se haya hablado mucho del punto actual.
-    const tau = this.options.windowMs / 3;
-    const recent: Fresh[] = [
-      ...this.heard
-        .filter((h) => h.t >= this.since && now - h.t <= this.options.windowMs)
-        .map((h) => ({ stem: h.stem, w: Math.exp(-(now - h.t) / tau) })),
-      ...this.interim.map((stem) => ({ stem, w: 1 })),
-    ];
+    const recent = recentFresh(this.heard, this.interim, this.since, now, this.options.windowMs);
     const level = LEVELS[this.options.sensitivity];
     const done = this.done();
     // Un punto ya dicho entero retiene menos: lo natural es que se termine.
     const here = score(current, recent).score * (done ? 0.5 : 1);
 
-    const pick = (targets: { index: number; reach: number; hits: number; threshold: number }[]) => {
-      let best: { index: number; value: number } | null = null;
-      for (const t of targets) {
-        const cand = this.idx[t.index];
-        if (!cand) continue;
-        const { score: s, hits } = score(cand, recent);
-        const value = s * t.reach;
-        // La distancia pesa para elegir entre candidatos, no para ganarle al actual.
-        if (hits < t.hits || value < t.threshold || s <= here * 1.2) continue;
-        if (!best || value > best.value) best = { index: t.index, value };
-      }
-      return best;
-    };
-
     const only = this.options.onlyNext === true;
-    const near = REACH.filter(([offset]) => !only || offset === 1).map(([offset, reach]) => {
-      // Con todo lo del punto dicho, pasar al siguiente pide menos.
-      const easy = offset === 1 && done;
-      return {
-        index: this.index + offset,
-        reach,
-        hits: easy ? Math.max(1, level.hits - 1) : level.hits,
-        threshold: easy ? level.threshold * 0.6 : level.threshold,
-      };
-    });
-    // Lejos solo hacia adelante y con evidencia clara: cambiar de tema de
-    // golpe pasa, pero volver atrás varios puntos casi siempre es una mención.
-    const far = only ? [] : this.idx
-      .map((_, i) => ({ index: i, reach: 1, hits: level.hits + 2, threshold: level.threshold * 1.8 }))
-      .filter((t) => t.index > this.index + 3);
-
-    const best = pick(near) ?? pick(far);
+    const pick = (targets: Candidate[]) => pickTarget(targets, recent, here, this.idx);
+    const flags = { done, only };
+    const best =
+      pick(nearTargets(this.index, flags, level)) ??
+      pick(farTargets(this.index, only, level, this.idx));
     if (!best) return this.snapshot();
     if (this.immediate(best.index)) return this.move(best.index, now);
     return isFinal && this.supports(best.index) ? this.vote(best.index, now) : this.snapshot();
@@ -327,7 +374,8 @@ export class Tracker {
    */
   propose(target: number, now: number): Snapshot {
     const offset = target - this.index;
-    if (this.held || !this.options.auto || offset === 0 || offset < -1 || offset > 3) return this.snapshot();
+    if (this.held || !this.options.auto || offset === 0 || offset < -1 || offset > 3)
+      return this.snapshot();
     if (this.options.onlyNext && offset !== 1) return this.snapshot();
     if (now - this.entered < this.options.minDwellMs) return this.snapshot();
     if (this.immediate(target)) return this.move(target, now);
@@ -336,7 +384,8 @@ export class Tracker {
 
   private vote(target: number, now: number): Snapshot {
     const p = this.pending;
-    if (p && p.index === target && now - p.t <= CONFIRM_MS && now > p.t) return this.move(target, now);
+    if (p && p.index === target && now - p.t <= CONFIRM_MS && now > p.t)
+      return this.move(target, now);
     this.pending = { index: target, t: now };
     return this.snapshot();
   }

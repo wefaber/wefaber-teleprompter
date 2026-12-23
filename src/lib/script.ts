@@ -45,6 +45,15 @@ export function parseTime(s: string): number | null {
   return s.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
 }
 
+/** `0:12-0:40`, o vacío de un lado; null si el token no es un rango válido. */
+function rangeOf(token: string): { start: number | undefined; end: number | undefined } | null {
+  const m = /^([\d:]*)-([\d:]*)$/.exec(token);
+  if (!m || (!m[1] && !m[2])) return null;
+  const start = m[1] ? parseTime(m[1]) : undefined;
+  const end = m[2] ? parseTime(m[2]) : undefined;
+  return start === null || end === null ? null : { start, end };
+}
+
 /** `media/demo.mp4 0:12-0:40 auto`. null si no nombra un video: entonces la línea es una viñeta. */
 export function parseVideo(spec: string): VideoCue | null {
   const tokens = spec.trim().split(/\s+/);
@@ -59,16 +68,11 @@ export function parseVideo(spec: string): VideoCue | null {
       tokens.pop();
       continue;
     }
-    const m = /^([\d:]*)-([\d:]*)$/.exec(last);
-    const from = m?.[1] ? parseTime(m[1]) : undefined;
-    const to = m?.[2] ? parseTime(m[2]) : undefined;
-    if (m && (m[1] || m[2]) && from !== null && to !== null) {
-      start = from;
-      end = to;
-      tokens.pop();
-      continue;
-    }
-    break;
+    const range = rangeOf(last);
+    if (!range) break;
+    start = range.start;
+    end = range.end;
+    tokens.pop();
   }
   const file = tokens.join(" ");
   if (!VIDEO_FILE.test(file)) return null;
@@ -89,6 +93,13 @@ function mediaOf(line: string): Pick<Point, "slide" | "video"> | null {
     return video ? { video } : null;
   }
   return null;
+}
+
+function assignRanges(sections: Section[], points: Point[]): void {
+  sections.forEach((s, i) => {
+    s.first = points.findIndex((p) => p.section === i);
+    s.last = s.first === -1 ? -1 : s.first + points.filter((p) => p.section === i).length - 1;
+  });
 }
 
 export function parseScript(text: string): Doc {
@@ -118,8 +129,6 @@ export function parseScript(text: string): Doc {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const media = mediaOf(line);
-
     if (line.startsWith("## ")) {
       const section = ensureSection();
       current = {
@@ -131,10 +140,14 @@ export function parseScript(text: string): Doc {
         keys: [],
       };
       points.push(current);
-    } else if (line.startsWith("# ")) {
+      continue;
+    }
+    if (line.startsWith("# ")) {
       sections.push({ title: line.slice(2).trim(), first: points.length, last: -1 });
       current = null;
-    } else if (KEYS.test(line)) {
+      continue;
+    }
+    if (KEYS.test(line)) {
       const point = ensurePoint();
       point.keys.push(
         ...line
@@ -143,20 +156,22 @@ export function parseScript(text: string): Doc {
           .map((k) => k.trim())
           .filter(Boolean),
       );
-    } else if (NOTE.test(line)) {
-      ensurePoint().notes.push(line.replace(NOTE, ""));
-    } else if (media) {
-      Object.assign(ensurePoint(), media);
-    } else {
-      ensurePoint().bullets.push(line.replace(/^[-*•]\s*/, ""));
+      continue;
     }
+    if (NOTE.test(line)) {
+      ensurePoint().notes.push(line.replace(NOTE, ""));
+      continue;
+    }
+    const media = mediaOf(line);
+    if (media) {
+      Object.assign(ensurePoint(), media);
+      continue;
+    }
+    ensurePoint().bullets.push(line.replace(/^[-*•]\s*/, ""));
   }
 
   // Rango de puntos de cada sección; las vacías quedan con last < first.
-  sections.forEach((s, i) => {
-    s.first = points.findIndex((p) => p.section === i);
-    s.last = s.first === -1 ? -1 : s.first + points.filter((p) => p.section === i).length - 1;
-  });
+  assignRanges(sections, points);
 
   return { sections, points };
 }

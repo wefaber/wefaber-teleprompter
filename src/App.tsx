@@ -1,6 +1,30 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Camera, CircleDot, Headphones, CircleHelp, FolderOpen, Lightbulb, Square, X, ListTree, Maximize, Mic, MicOff, NotebookText, PenLine, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  Camera,
+  CircleDot,
+  Headphones,
+  CircleHelp,
+  FolderOpen,
+  Lightbulb,
+  Square,
+  X,
+  ListTree,
+  Maximize,
+  Mic,
+  MicOff,
+  NotebookText,
+  PenLine,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { CameraPreview, previewWidth, useMediaDevices } from "./components/Camera";
@@ -35,19 +59,22 @@ import {
 } from "./lib/speech";
 import { useCoaching } from "./useCoaching";
 import { useVoiceCoach } from "./useVoiceCoach";
+import { devLlmAvailable, devTransport } from "./lib/dev-llm";
 import { keytermsOf, type EngineConfig, type EngineMode } from "./lib/engine";
 
 type Panel = null | "outline" | "settings" | "help" | "editor" | "notes";
 
-/** En el dev server de Vite, un proxy local a DeepSeek (ver vite.config.ts). */
-const devTransport: Transport = async (system, user, maxTokens) => {
-  const r = await fetch("/__dev/llm", { method: "POST", body: JSON.stringify({ system, user, maxTokens }) });
-  if (!r.ok) throw new Error(await r.text());
-  return r.text();
+const ENGINE_LABEL = {
+  parakeet: "Parakeet v3",
+  navegador: "Reconocimiento del navegador",
+  ninguno: "Ninguno",
+} as const;
+const MODE_LABEL: Record<EngineMode, string> = {
+  auto: "Parakeet v3, automático",
+  local: "Parakeet v3, local",
+  remota: "Parakeet v3, otra PC",
+  xai: "xAI",
 };
-
-const ENGINE_LABEL = { parakeet: "Parakeet v3", navegador: "Reconocimiento del navegador", ninguno: "Ninguno" } as const;
-const MODE_LABEL: Record<EngineMode, string> = { auto: "Parakeet v3, automático", local: "Parakeet v3, local", remota: "Parakeet v3, otra PC", xai: "xAI" };
 
 export function App() {
   const [library, setLibrary] = useState<Library>(() => loadLibrary(DEFAULT_SCRIPT));
@@ -66,7 +93,9 @@ export function App() {
   const [speech, setSpeech] = useState<{ state: SpeechState; message?: string }>({ state: "idle" });
   const [level, setLevel] = useState({ level: 0, speaking: false, silent: false });
   const [heard, setHeard] = useState({ final: "", partial: "" });
-  const [engineLabel, setEngineLabel] = useState<{ label: string; note: string | null } | null>(null);
+  const [engineLabel, setEngineLabel] = useState<{ label: string; note: string | null } | null>(
+    null,
+  );
   const [sttProblem, setSttProblem] = useState<string | null>(null);
 
   const [model, setModel] = useState<ModelInfo | null>(null);
@@ -85,7 +114,13 @@ export function App() {
 
   // El tracker se rehace con cada guion nuevo, conservando el punto.
   // Con el público mirando, un salto equivocado se ve: por voz solo el siguiente.
-  const trackerOptions = { sensitivity: settings.sensitivity, auto: settings.auto, windowMs: 12_000, minDwellMs: 2_500, onlyNext: audience };
+  const trackerOptions = {
+    sensitivity: settings.sensitivity,
+    auto: settings.auto,
+    windowMs: 12_000,
+    minDwellMs: 2_500,
+    onlyNext: audience,
+  };
   if (trackedDoc.current !== doc) {
     const prev = tracker.current?.index ?? 0;
     const t = new Tracker(doc, trackerOptions);
@@ -110,16 +145,17 @@ export function App() {
         if (ok) setSend(() => tauriTransport);
       });
     } else if (import.meta.env.DEV) {
-      void fetch("/__dev/llm").then((r) => {
-        setLlmOk(r.ok);
-        if (r.ok) setSend(() => devTransport);
+      void devLlmAvailable().then((ok) => {
+        setLlmOk(ok);
+        if (ok) setSend(() => devTransport);
       });
     } else setLlmOk(false);
   }, []);
 
   const coaching = useCoaching({ doc, script, settings, tracker, setSnap, index, send });
   // La voz dice lo mismo que se muestra, aunque el texto esté oculto (solo luz).
-  const spoken = coaching.hint && (coaching.hint.kind === "camara" || settings.coach) ? coaching.hint : null;
+  const spoken =
+    coaching.hint && (coaching.hint.kind === "camara" || settings.coach) ? coaching.hint : null;
   const voice = useVoiceCoach({ settings, hint: spoken, speaking: level.speaking });
   const [cameraOpened, setCameraOpened] = useState(0);
   const [cameraMode, setCameraMode] = useState<string | null>(null);
@@ -140,7 +176,8 @@ export function App() {
     setSettings((s) => (s.phoneFacing === f ? s : { ...s, phoneFacing: f }));
   }, [phone.state.facing]);
   useEffect(() => {
-    if (phone.state.phone && settings.phoneFacing !== facingFromPhone.current) phone.link.current?.setFacing(settings.phoneFacing);
+    if (phone.state.phone && settings.phoneFacing !== facingFromPhone.current)
+      phone.link.current?.setFacing(settings.phoneFacing);
   }, [settings.phoneFacing, phone.state.phone, phone.link]);
   // El punto actual va al teléfono: con la frontal se lee ahí, al lado del lente.
   useEffect(() => {
@@ -155,7 +192,8 @@ export function App() {
           covered: [...snap.covered],
           next: n?.title ?? null,
           nextBullets: n?.bullets ?? [],
-          nextSection: n && n.section !== p.section ? (doc.sections[n.section]?.title ?? null) : null,
+          nextSection:
+            n && n.section !== p.section ? (doc.sections[n.section]?.title ?? null) : null,
           index,
           total: doc.points.length,
         }
@@ -166,7 +204,10 @@ export function App() {
   // Grabación: el video de la vista previa y el micrófono, a un archivo en la PC.
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const recording = useRef<Recording | null>(null);
-  const [recState, setRecState] = useState<{ on: boolean; busy: boolean }>({ on: false, busy: false });
+  const [recState, setRecState] = useState<{ on: boolean; busy: boolean }>({
+    on: false,
+    busy: false,
+  });
   const [saved, setSaved] = useState<(Saved & { error?: string }) | null>(null);
   // La toma del iPhone, a calidad completa, en paralelo con la de la PC.
   const phoneTake = useRef<{ id: string; started: Promise<unknown> } | null>(null);
@@ -193,7 +234,11 @@ export function App() {
       const started = invoke("phone_take_begin", { take: id, base: phoneTakeBase(at) })
         .then(() => link.startTake(id, settings.recordMbps * 1_000_000))
         .then(({ warning }) => warning && setRecError(warning));
-      started.catch((e: unknown) => setRecError(`El iPhone no graba (queda la vista previa): ${e instanceof Error ? e.message : String(e)}`));
+      started.catch((e: unknown) =>
+        setRecError(
+          `El iPhone no graba (queda la vista previa): ${e instanceof Error ? e.message : String(e)}`,
+        ),
+      );
       phoneTake.current = { id, started };
     },
     [phoneLink, settings.recordMbps],
@@ -201,7 +246,10 @@ export function App() {
 
   /** Termina la del iPhone y espera a que llegue entera. null si nunca arrancó. */
   const finishPhoneTake = useCallback(
-    async (take: { id: string; started: Promise<unknown> }): Promise<(Saved & { error?: string }) | null> => {
+    async (take: {
+      id: string;
+      started: Promise<unknown>;
+    }): Promise<(Saved & { error?: string }) | null> => {
       const ok = await take.started.then(
         () => true,
         () => false,
@@ -220,7 +268,9 @@ export function App() {
         const s = await invoke<Saved>("phone_take_end", { take: take.id });
         return problem ? { ...s, error: problem } : s;
       } catch (e) {
-        return ok ? { path: "", bytes: 0, error: problem ?? (e instanceof Error ? e.message : String(e)) } : null;
+        return ok
+          ? { path: "", bytes: 0, error: problem ?? (e instanceof Error ? e.message : String(e)) }
+          : null;
       }
     },
     [phoneLink],
@@ -235,7 +285,11 @@ export function App() {
     setRecState({ on: false, busy: true });
     const pc = rec.stop().then(
       (s): Saved & { error?: string } => s,
-      (e: unknown) => ({ path: rec.path, bytes: 0, error: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => ({
+        path: rec.path,
+        bytes: 0,
+        error: e instanceof Error ? e.message : String(e),
+      }),
     );
     const [pcSaved, fromPhone] = await Promise.all([pc, take ? finishPhoneTake(take) : null]);
     rec.stopMic();
@@ -281,7 +335,16 @@ export function App() {
       setRecError(e instanceof Error ? e.message : String(e));
       setRecState({ on: false, busy: false });
     }
-  }, [settings.camera, settings.recordMic, settings.recordContainer, settings.recordMbps, settings.phoneRecord, cameraStream, isPhone, startPhoneTake]);
+  }, [
+    settings.camera,
+    settings.recordMic,
+    settings.recordContainer,
+    settings.recordMbps,
+    settings.phoneRecord,
+    cameraStream,
+    isPhone,
+    startPhoneTake,
+  ]);
 
   const toggleRecord = useCallback(() => {
     if (recState.busy) return;
@@ -317,7 +380,8 @@ export function App() {
     // En desarrollo, `__decir("texto")` en la consola hace de micrófono.
     // Con un segundo argumento simula también cómo se dijo (ver coach.ts).
     if (import.meta.env.DEV)
-      (window as unknown as { __decir: (t: string, p?: Prosody) => void }).__decir = (t, p) => onFinal(t, p ?? null);
+      (window as unknown as { __decir: (t: string, p?: Prosody) => void }).__decir = (t, p) =>
+        onFinal(t, p ?? null);
     return () => r.dispose();
   }, []);
 
@@ -339,7 +403,10 @@ export function App() {
   const scriptId = activeScript(library).id;
   useEffect(() => setPlaying(!!point?.video?.auto), [point?.id, scriptId]);
 
-  const shown = useMemo(() => audienceState(point, folder, black, playing), [point, folder, black, playing]);
+  const shown = useMemo(
+    () => audienceState(point, folder, { black, playing }),
+    [point, folder, black, playing],
+  );
   const shownRef = useRef(shown);
   shownRef.current = shown;
   useEffect(() => {
@@ -349,8 +416,13 @@ export function App() {
   useEffect(() => {
     if (!inTauri()) return;
     const offs = [
-      listen("audiencia:lista", () => void emitTo("audiencia", "audiencia:estado", shownRef.current)),
-      listen<string>("audiencia:tecla", (e) => window.dispatchEvent(new KeyboardEvent("keydown", { key: e.payload }))),
+      listen(
+        "audiencia:lista",
+        () => void emitTo("audiencia", "audiencia:estado", shownRef.current),
+      ),
+      listen<string>("audiencia:tecla", (e) =>
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: e.payload })),
+      ),
       listen("audiencia:video-fin", () => setPlaying(false)),
       listen("audiencia:cerrada", () => {
         setAudience(false);
@@ -385,7 +457,10 @@ export function App() {
       return;
     }
     clock.current.since = Date.now();
-    const id = setInterval(() => setElapsed(clock.current.acc + Date.now() - clock.current.since), 500);
+    const id = setInterval(
+      () => setElapsed(clock.current.acc + Date.now() - clock.current.since),
+      500,
+    );
     return () => clearInterval(id);
   }, [speech.state]);
 
@@ -393,7 +468,9 @@ export function App() {
   useEffect(() => {
     if (speech.state !== "listening") return;
     let lock: { release: () => Promise<void> } | null = null;
-    const nav = navigator as unknown as { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+    const nav = navigator as unknown as {
+      wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> };
+    };
     nav.wakeLock
       ?.request("screen")
       .then((l) => (lock = l))
@@ -442,7 +519,16 @@ export function App() {
     };
     setSttProblem(null);
     void r.start(settings.device, engine);
-  }, [listening, model, settings.device, settings.sttMode, settings.sttAccel, settings.sttRemoteUrl, settings.sttRemoteKey, doc]);
+  }, [
+    listening,
+    model,
+    settings.device,
+    settings.sttMode,
+    settings.sttAccel,
+    settings.sttRemoteUrl,
+    settings.sttRemoteKey,
+    doc,
+  ]);
 
   // Un error de red se muestra un rato y se va solo.
   useEffect(() => {
@@ -540,13 +626,28 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [panel, index, jump, toggleMic, patch, settings, fullscreen, speech.state, coaching.reset, toggleRecord, audience, point, toggleAudience]);
+  }, [
+    panel,
+    index,
+    jump,
+    toggleMic,
+    patch,
+    settings,
+    fullscreen,
+    speech.state,
+    coaching.reset,
+    toggleRecord,
+    audience,
+    point,
+    toggleAudience,
+  ]);
 
   const { bg, ink } = surface(settings.light, settings.brightness);
   const style = { "--bg": bg, "--ink": ink, "--scale": settings.textScale } as CSSProperties;
   const showChrome = controls || panel !== null;
   const recognizerEngine = recognizer.current?.engine ?? (inTauri() ? "parakeet" : "navegador");
-  const engineName = recognizerEngine === "parakeet" ? MODE_LABEL[settings.sttMode] : ENGINE_LABEL[recognizerEngine];
+  const engineName =
+    recognizerEngine === "parakeet" ? MODE_LABEL[settings.sttMode] : ENGINE_LABEL[recognizerEngine];
 
   const mm = Math.floor(elapsed / 60_000);
   const ss = Math.floor((elapsed % 60_000) / 1000);
@@ -556,23 +657,37 @@ export function App() {
   }, [bg]);
 
   return (
-    <main style={style} className={`relative h-full w-full select-none bg-[var(--bg)] text-[var(--ink)] ${showChrome ? "" : "cursor-none"}`}>
+    <main
+      style={style}
+      className={`relative h-full w-full select-none bg-[var(--bg)] text-[var(--ink)] ${showChrome ? "" : "cursor-none"}`}
+    >
       {!lightOnly && <Progress doc={doc} index={index} />}
-      {!lightOnly && <Stage
+      {!lightOnly && (
+        <Stage
           doc={doc}
           index={index}
           covered={snap.covered}
           settings={settings}
           tones={coaching.tones}
-          reserve={settings.camera ? { side: settings.cameraCorner.endsWith("izq") ? "left" : "right", width: previewWidth(settings) } : null}
-        />}
+          reserve={
+            settings.camera
+              ? {
+                  side: settings.cameraCorner.endsWith("izq") ? "left" : "right",
+                  width: previewWidth(settings),
+                }
+              : null
+          }
+        />
+      )}
       {audience && !lightOnly && (
         <div
           aria-label="Lo que ve el público"
-          className={`pointer-events-none absolute bottom-12 ${settings.cameraCorner.endsWith("izq") ? "right-5" : "left-5"} aspect-video w-[18vw] overflow-hidden rounded-md border border-[var(--edge)] bg-black text-white [--scale:0.22]`}
+          className={`pointer-events-none absolute bottom-12 ${settings.cameraCorner.endsWith("izq") ? "right-5" : "left-5"} aspect-video w-[18vw] overflow-hidden rounded-control border border-[var(--edge)] bg-black text-white [--scale:0.22]`}
         >
           {shown.video ? (
-            <p className="m-0 grid h-full place-items-center font-mono text-xs">{playing ? "Video sonando" : "Video en pausa"}</p>
+            <p className="m-0 grid h-full place-items-center font-mono text-xs">
+              {playing ? "Video sonando" : "Video en pausa"}
+            </p>
           ) : (
             <Slide key={shown.id} state={shown} />
           )}
@@ -581,15 +696,34 @@ export function App() {
       {settings.camera && (
         <CameraPreview
           // Con el iPhone, espejo solo con la frontal: la trasera ya se ve derecha.
-          settings={isPhone ? { ...settings, cameraMirror: settings.phoneFacing === "user" } : settings}
-          onHint={(h) => coaching.notify({ kind: "camara", text: h.text, say: h.say, t: Date.now() })}
+          settings={
+            isPhone ? { ...settings, cameraMirror: settings.phoneFacing === "user" } : settings
+          }
+          onHint={(h) =>
+            coaching.notify({ kind: "camara", text: h.text, say: h.say, t: Date.now() })
+          }
           onOpen={(mode) => {
             setCameraMode(mode);
             setCameraOpened((n) => n + 1);
           }}
           onStream={setCameraStream}
           recording={recState.on}
-          phone={isPhone ? { stream: phone.stream, waiting: <PhoneWaiting info={phone.info} error={phone.error} state={phone.state} route={settings.phoneRoute} onRoute={(r) => patch({ phoneRoute: r })} /> } : null}
+          phone={
+            isPhone
+              ? {
+                  stream: phone.stream,
+                  waiting: (
+                    <PhoneWaiting
+                      info={phone.info}
+                      error={phone.error}
+                      state={phone.state}
+                      route={settings.phoneRoute}
+                      onRoute={(r) => patch({ phoneRoute: r })}
+                    />
+                  ),
+                }
+              : null
+          }
         />
       )}
       {!lightOnly && coaching.hint && (coaching.hint.kind === "camara" || settings.coach) && (
@@ -603,37 +737,79 @@ export function App() {
         }`}
       >
         <p className="m-0 font-display text-base font-bold">
-          Apuntador <span className="ml-2 font-body text-xs font-normal text-[var(--muted)]">{engineName}</span>
+          Apuntador{" "}
+          <span className="ml-2 font-body text-xs font-normal text-[var(--muted)]">
+            {engineName}
+          </span>
         </p>
-        <nav className="flex items-center gap-1 rounded-full border border-[var(--edge)] bg-[var(--panel)] p-1 shadow-[0_8px_30px_-10px_rgb(0_0_0/0.25)]" aria-label="Controles">
-          <IconButton label={listening ? "Pausar (M)" : "Escuchar (M)"} onClick={toggleMic} active={listening}>
+        <nav
+          className="flex items-center gap-1 rounded-full border border-[var(--edge)] bg-[var(--panel)] p-1 shadow-[0_8px_30px_-10px_rgb(0_0_0/0.25)]"
+          aria-label="Controles"
+        >
+          <IconButton
+            label={listening ? "Pausar (M)" : "Escuchar (M)"}
+            onClick={toggleMic}
+            active={listening}
+          >
             {listening ? <Mic className="size-5" /> : <MicOff className="size-5" />}
           </IconButton>
-          <IconButton label={recState.on ? "Terminar la toma (G)" : "Grabar (G)"} onClick={toggleRecord} active={recState.on}>
-            {recState.on ? <Square className="size-4 fill-current" /> : <CircleDot className="size-5 text-[var(--color-signal)]" />}
+          <IconButton
+            label={recState.on ? "Terminar la toma (G)" : "Grabar (G)"}
+            onClick={toggleRecord}
+            active={recState.on}
+          >
+            {recState.on ? (
+              <Square className="size-4 fill-current" />
+            ) : (
+              <CircleDot className="size-5 text-[var(--color-signal)]" />
+            )}
           </IconButton>
-          <IconButton label="Cámara (C)" onClick={() => patch({ camera: !settings.camera })} active={settings.camera}>
+          <IconButton
+            label="Cámara (C)"
+            onClick={() => patch({ camera: !settings.camera })}
+            active={settings.camera}
+          >
             <Camera className="size-5" />
           </IconButton>
-          <IconButton label="Solo luz (L)" onClick={() => setLightOnly((v) => !v)} active={lightOnly}>
+          <IconButton
+            label="Solo luz (L)"
+            onClick={() => setLightOnly((v) => !v)}
+            active={lightOnly}
+          >
             <Lightbulb className="size-5" />
           </IconButton>
-          <IconButton label="Índice (O)" onClick={() => setPanel((p) => (p === "outline" ? null : "outline"))} active={panel === "outline"}>
+          <IconButton
+            label="Índice (O)"
+            onClick={() => setPanel((p) => (p === "outline" ? null : "outline"))}
+            active={panel === "outline"}
+          >
             <ListTree className="size-5" />
           </IconButton>
           <IconButton label="Editar guion (E)" onClick={() => setPanel("editor")}>
             <PenLine className="size-5" />
           </IconButton>
-          <IconButton label="Notas de la toma (N)" onClick={() => setPanel((p) => (p === "notes" ? null : "notes"))} active={panel === "notes"}>
+          <IconButton
+            label="Notas de la toma (N)"
+            onClick={() => setPanel((p) => (p === "notes" ? null : "notes"))}
+            active={panel === "notes"}
+          >
             <NotebookText className="size-5" />
           </IconButton>
-          <IconButton label="Ajustes (S)" onClick={() => setPanel((p) => (p === "settings" ? null : "settings"))} active={panel === "settings"}>
+          <IconButton
+            label="Ajustes (S)"
+            onClick={() => setPanel((p) => (p === "settings" ? null : "settings"))}
+            active={panel === "settings"}
+          >
             <SlidersHorizontal className="size-5" />
           </IconButton>
           <IconButton label="Pantalla completa (F)" onClick={() => void fullscreen()}>
             <Maximize className="size-5" />
           </IconButton>
-          <IconButton label="Atajos (?)" onClick={() => setPanel((p) => (p === "help" ? null : "help"))} active={panel === "help"}>
+          <IconButton
+            label="Atajos (?)"
+            onClick={() => setPanel((p) => (p === "help" ? null : "help"))}
+            active={panel === "help"}
+          >
             <CircleHelp className="size-5" />
           </IconButton>
         </nav>
@@ -647,7 +823,11 @@ export function App() {
               className={`inline-block size-2.5 rounded-full ${speech.state === "listening" && level.speaking ? "live" : ""}`}
               style={{
                 background:
-                  speech.state === "listening" ? "var(--color-signal)" : speech.state === "error" ? "var(--color-note)" : "var(--faint)",
+                  speech.state === "listening"
+                    ? "var(--color-signal)"
+                    : speech.state === "error"
+                      ? "var(--color-note)"
+                      : "var(--faint)",
               }}
               aria-hidden
             />
@@ -656,47 +836,73 @@ export function App() {
                 {
                   idle: "Pausado",
                   loading: "Cargando el modelo…",
-                  listening: settings.auto ? "Escuchando · avanza solo" : "Escuchando · avance a mano",
+                  listening: settings.auto
+                    ? "Escuchando · avanza solo"
+                    : "Escuchando · avance a mano",
                   error: speech.message ?? "Error",
                   unavailable: speech.message ?? "Sin reconocimiento de voz",
                 }[speech.state]
               }
             </span>
             {voice.enabled && (
-              <span className="flex items-center gap-1" title={`La voz del coach habla por ${voice.output ?? "la salida predeterminada"}`}>
+              <span
+                className="flex items-center gap-1"
+                title={`La voz del coach habla por ${voice.output ?? "la salida predeterminada"}`}
+              >
                 <Headphones className="size-3.5" aria-hidden />
                 voz
               </span>
             )}
             {speech.state === "listening" && engineLabel && (
-              <span title={engineLabel.note ?? "Dónde se reconoce la voz"} className={engineLabel.note ? "text-[var(--color-signal)]" : ""}>
+              <span
+                title={engineLabel.note ?? "Dónde se reconoce la voz"}
+                className={engineLabel.note ? "text-[var(--color-signal)]" : ""}
+              >
                 {engineLabel.label}
               </span>
             )}
             {sttProblem && (
-              <span className="rounded-full border border-[var(--color-signal)] px-2 py-0.5 text-[var(--color-signal)]" role="alert" title={sttProblem}>
+              <span
+                className="rounded-full border border-[var(--color-signal)] px-2 py-0.5 text-[var(--color-signal)]"
+                role="alert"
+                title={sttProblem}
+              >
                 {sttProblem.length > 60 ? `${sttProblem.slice(0, 60)}…` : sttProblem}
               </span>
             )}
             {audience && (
               <span title="La ventana del público está abierta: por voz solo se pasa al siguiente">
-                {black ? "Público en negro" : playing && point?.video ? "Público · video" : "Presentando"}
+                {black
+                  ? "Público en negro"
+                  : playing && point?.video
+                    ? "Público · video"
+                    : "Presentando"}
               </span>
             )}
             {presentProblem && (
-              <span className="rounded-full border border-[var(--color-signal)] px-2 py-0.5 text-[var(--color-signal)]" role="alert">
+              <span
+                className="rounded-full border border-[var(--color-signal)] px-2 py-0.5 text-[var(--color-signal)]"
+                role="alert"
+              >
                 {presentProblem}
               </span>
             )}
             {speech.state === "listening" && level.silent && (
-              <span className="rounded-full border border-[var(--color-signal)] px-2 py-0.5 font-bold text-[var(--color-signal)]" role="alert">
+              <span
+                className="rounded-full border border-[var(--color-signal)] px-2 py-0.5 font-bold text-[var(--color-signal)]"
+                role="alert"
+              >
                 El micrófono manda silencio: ¿está muteado?
               </span>
             )}
             {speech.state === "listening" && (
               <span className="flex h-3 items-end gap-[2px]" aria-hidden>
                 {[0.2, 0.45, 0.7, 1].map((f) => (
-                  <span key={f} className="w-[3px] bg-[var(--muted)]" style={{ height: `${Math.min(100, (level.level / 0.12) * 100 * f + 15)}%` }} />
+                  <span
+                    key={f}
+                    className="w-[3px] bg-[var(--muted)]"
+                    style={{ height: `${Math.min(100, (level.level / 0.12) * 100 * f + 15)}%` }}
+                  />
                 ))}
               </span>
             )}
@@ -705,11 +911,17 @@ export function App() {
             </span>
             {recState.on && <RecClock since={recording.current?.started ?? Date.now()} />}
             {phone.state.upload && (recState.busy || phone.state.upload.pending > 2) && (
-              <span className="tabular-nums" title="La toma del iPhone llega a la PC mientras grabás">
-                iPhone: {phone.state.upload.pending} s por llegar · {(phone.state.upload.sentBytes / 1_048_576).toFixed(0)} MB
+              <span
+                className="tabular-nums"
+                title="La toma del iPhone llega a la PC mientras grabás"
+              >
+                iPhone: {phone.state.upload.pending} s por llegar ·{" "}
+                {(phone.state.upload.sentBytes / 1_048_576).toFixed(0)} MB
               </span>
             )}
-            {settings.coach && coaching.live.wpm !== null && <span className="tabular-nums">{coaching.live.wpm} ppm</span>}
+            {settings.coach && coaching.live.wpm !== null && (
+              <span className="tabular-nums">{coaching.live.wpm} ppm</span>
+            )}
             {settings.coach && coaching.live.toneSt !== null && (
               <span className="tabular-nums">
                 tono {coaching.live.toneSt >= 0 ? "+" : "−"}
@@ -719,14 +931,17 @@ export function App() {
           </div>
           {settings.transcript && (heard.final || heard.partial) && (
             <p className="m-0 max-w-[48vw] truncate text-right" dir="auto">
-              {heard.final.split(" ").slice(-10).join(" ")} <span className="opacity-60">{heard.partial}</span>
+              {heard.final.split(" ").slice(-10).join(" ")}{" "}
+              <span className="opacity-60">{heard.partial}</span>
             </p>
           )}
         </footer>
       )}
 
       {lightOnly && showChrome && (
-        <p className="absolute inset-x-0 bottom-6 m-0 text-center font-mono text-xs text-[var(--muted)]">Solo luz · L para volver al texto</p>
+        <p className="absolute inset-x-0 bottom-6 m-0 text-center font-mono text-xs text-[var(--muted)]">
+          Solo luz · L para volver al texto
+        </p>
       )}
 
       {(saved || phoneSaved || recError) && (
@@ -738,7 +953,9 @@ export function App() {
             {recError && <p className="m-0 text-[var(--color-signal)]">{recError}</p>}
             {saved && (
               <>
-                <p className="m-0 font-bold">{saved.error ? "Toma guardada con errores" : "Toma guardada"}</p>
+                <p className="m-0 font-bold">
+                  {saved.error ? "Toma guardada con errores" : "Toma guardada"}
+                </p>
                 {saved.error && <p className="m-0 text-[var(--color-signal)]">{saved.error}</p>}
                 <p className="m-0 break-all font-mono text-xs text-[var(--muted)]">
                   {saved.path}
@@ -749,18 +966,28 @@ export function App() {
             {phoneSaved && (
               <>
                 <p className="m-0 mt-2 flex items-center gap-2 font-bold">
-                  {phoneSaved.path ? (phoneSaved.error ? "iPhone, con errores" : "iPhone, calidad completa") : "El iPhone no guardó la toma"}
+                  {phoneSaved.path
+                    ? phoneSaved.error
+                      ? "iPhone, con errores"
+                      : "iPhone, calidad completa"
+                    : "El iPhone no guardó la toma"}
                   {phoneSaved.path && (
                     <button
                       type="button"
-                      onClick={() => void invoke("rec_reveal", { path: phoneSaved.path }).catch((e: unknown) => setRecError(String(e)))}
-                      className="flex items-center gap-1 rounded-md border border-[var(--edge)] px-2 py-0.5 text-xs font-normal hover:bg-[var(--faint)]"
+                      onClick={() =>
+                        void invoke("rec_reveal", { path: phoneSaved.path }).catch((e: unknown) =>
+                          setRecError(String(e)),
+                        )
+                      }
+                      className="flex items-center gap-1 rounded-control border border-[var(--edge)] px-2 py-0.5 text-xs font-normal hover:bg-[var(--faint)]"
                     >
                       <FolderOpen className="size-3.5" /> Ver
                     </button>
                   )}
                 </p>
-                {phoneSaved.error && <p className="m-0 text-[var(--color-signal)]">{phoneSaved.error}</p>}
+                {phoneSaved.error && (
+                  <p className="m-0 text-[var(--color-signal)]">{phoneSaved.error}</p>
+                )}
                 {phoneSaved.path && (
                   <p className="m-0 break-all font-mono text-xs text-[var(--muted)]">
                     {phoneSaved.path}
@@ -773,8 +1000,12 @@ export function App() {
           {saved && inTauri() && (
             <button
               type="button"
-              onClick={() => void invoke("rec_reveal", { path: saved.path }).catch((e: unknown) => setRecError(String(e)))}
-              className="flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--edge)] px-2.5 py-1 hover:bg-[var(--faint)]"
+              onClick={() =>
+                void invoke("rec_reveal", { path: saved.path }).catch((e: unknown) =>
+                  setRecError(String(e)),
+                )
+              }
+              className="flex shrink-0 items-center gap-1.5 rounded-control border border-[var(--edge)] px-2.5 py-1 hover:bg-[var(--faint)]"
             >
               <FolderOpen className="size-4" /> Ver
             </button>
@@ -796,7 +1027,11 @@ export function App() {
 
       {panel === "outline" && (
         <Drawer title="Índice" onClose={() => setPanel(null)}>
-          <ScriptPicker library={library} onSelect={(id) => applyLibrary({ ...library, active: id })} onEdit={() => setPanel("editor")} />
+          <ScriptPicker
+            library={library}
+            onSelect={(id) => applyLibrary({ ...library, active: id })}
+            onEdit={() => setPanel("editor")}
+          />
           <Outline doc={doc} index={index} onJump={jump} />
         </Drawer>
       )}
@@ -824,7 +1059,12 @@ export function App() {
       )}
       {panel === "notes" && (
         <Drawer title="Notas de la toma" onClose={() => setPanel(null)}>
-          <Notes notes={coaching.notes} doc={doc} tones={coaching.tones} llm={settings.llm && send !== null} />
+          <Notes
+            notes={coaching.notes}
+            doc={doc}
+            tones={coaching.tones}
+            llm={settings.llm && send !== null}
+          />
         </Drawer>
       )}
       {panel === "help" && (
@@ -863,7 +1103,17 @@ function RecClock({ since }: { since: number }) {
   );
 }
 
-function IconButton({ label, onClick, active, children }: { label: string; onClick: () => void; active?: boolean; children: ReactNode }) {
+function IconButton({
+  label,
+  onClick,
+  active,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"

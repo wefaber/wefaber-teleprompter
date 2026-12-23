@@ -42,16 +42,29 @@ function valid(x: unknown): x is Library {
     typeof l.active === "string" &&
     Array.isArray(l.scripts) &&
     l.scripts.length > 0 &&
-    l.scripts.every((s) => typeof s?.id === "string" && typeof s.name === "string" && typeof s.text === "string")
+    l.scripts.every(
+      (s) => typeof s?.id === "string" && typeof s.name === "string" && typeof s.text === "string",
+    )
   );
+}
+
+function parseStored(raw: string): Library | null {
+  const lib: unknown = JSON.parse(raw);
+  return valid(lib) ? lib : null;
+}
+
+function activeOrFirst(lib: Library): Library {
+  return lib.scripts.some((s) => s.id === lib.active)
+    ? lib
+    : { ...lib, active: lib.scripts[0]!.id };
 }
 
 export function loadLibrary(fallback: string): Library {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const lib: unknown = JSON.parse(raw);
-      if (valid(lib)) return lib.scripts.some((s) => s.id === lib.active) ? lib : { ...lib, active: lib.scripts[0]!.id };
+      const lib = parseStored(raw);
+      if (lib) return activeOrFirst(lib);
     }
     return one(localStorage.getItem(LEGACY_KEY) ?? fallback, Date.now());
   } catch {
@@ -71,7 +84,12 @@ export function activeScript(lib: Library): StoredScript {
   return lib.scripts.find((s) => s.id === lib.active) ?? lib.scripts[0]!;
 }
 
-export function update(lib: Library, id: string, patch: Partial<Pick<StoredScript, "name" | "text" | "folder">>, now: number): Library {
+export function update(
+  lib: Library,
+  id: string,
+  patch: Partial<Pick<StoredScript, "name" | "text" | "folder">>,
+  now: number,
+): Library {
   return {
     ...lib,
     scripts: lib.scripts.map((s) => (s.id === id ? { ...s, ...patch, updated: now } : s)),
@@ -79,7 +97,13 @@ export function update(lib: Library, id: string, patch: Partial<Pick<StoredScrip
 }
 
 /** Suma un guion y lo deja elegido. */
-export function add(lib: Library, name: string, text: string, now: number, folder?: string): Library {
+export function add(
+  lib: Library,
+  name: string,
+  text: string,
+  now: number,
+  folder?: string,
+): Library {
   const s: StoredScript = { id: newId(), name, text, updated: now };
   if (folder) s.folder = folder;
   return { active: s.id, scripts: [...lib.scripts, s] };

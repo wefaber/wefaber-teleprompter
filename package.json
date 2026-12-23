@@ -1,13 +1,15 @@
 {
   "name": "wefaber-teleprompter",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun phone/build.ts && vite",
-    "build": "tsc --noEmit && vite build && bun phone/build.ts",
-    "preview": "vite preview",
+    "dev": "bun phone/build.ts && bun --bun vite",
+    "build": "tsc --noEmit && bun --bun vite build && bun phone/build.ts",
+    "preview": "bun --bun vite preview",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "check": "bun run typecheck && bun run lint && bun run test",
     "test": "bun test",
     "tauri": "tauri",
     "phone:build": "bun phone/build.ts"
@@ -29,6 +31,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",
+    "oxlint": "^1.99.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "vite": "^8.2.0"
