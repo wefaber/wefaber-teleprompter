@@ -1,0 +1,9 @@
+name: Checks
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: wefaber/.github/.github/workflows/ci.yml@main

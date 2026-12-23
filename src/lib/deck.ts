@@ -58,9 +58,21 @@ export const EMPTY_AUDIENCE: AudienceState = {
   playing: false,
 };
 
-export function audienceState(point: Point | undefined, folder: string | undefined, black: boolean, playing: boolean): AudienceState {
+export function audienceState(
+  point: Point | undefined,
+  folder: string | undefined,
+  flags: { black: boolean; playing: boolean },
+): AudienceState {
+  const { black, playing } = flags;
   if (!point) return { ...EMPTY_AUDIENCE, black };
-  const state: AudienceState = { ...EMPTY_AUDIENCE, id: point.id, title: point.title, bullets: point.bullets, black, playing };
+  const state: AudienceState = {
+    ...EMPTY_AUDIENCE,
+    id: point.id,
+    title: point.title,
+    bullets: point.bullets,
+    black,
+    playing,
+  };
   if (point.video) {
     const path = resolveMedia(folder, point.video.file);
     if (!path) return { ...state, missing: point.video.file };

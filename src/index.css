@@ -8,6 +8,12 @@
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
   --color-signal: #e4572e;
   --color-note: #a3530d;
+  --radius-tight: 4px;
+  --radius-control: 6px;
+  --text-caption: 0.72rem;
+  --text-script: 0.95rem;
+  --text-meta: 0.65rem;
+  --text-path: 0.7rem;
 }
 
 :root {
@@ -21,6 +27,8 @@
      contra el fondo, para ver dónde termina cada cosa. */
   --edge: color-mix(in oklab, var(--ink) 48%, var(--bg));
   --scale: 1;
+  --layer-stage: 1;
+  --layer-camera: 5;
 }
 
 html,

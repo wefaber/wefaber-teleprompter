@@ -20,7 +20,10 @@ export type PhoneFormat = { mime: string; ext: "mp4" | "webm" };
  * dice que sí y después el codificador no arranca.
  */
 export function phoneFormats(supported: (mime: string) => boolean): PhoneFormat[] {
-  return PHONE_FORMATS.filter(supported).map((mime) => ({ mime, ext: mime.startsWith("video/mp4") ? "mp4" : "webm" }));
+  return PHONE_FORMATS.filter(supported).map((mime) => ({
+    mime,
+    ext: mime.startsWith("video/mp4") ? "mp4" : "webm",
+  }));
 }
 
 /** Qué contestó la PC a un pedazo. */
@@ -50,7 +53,8 @@ export class Uploader {
   private result: UploadResult | null = null;
   private resolve!: (r: UploadResult) => void;
   readonly done: Promise<UploadResult>;
-  private o: Required<Omit<Options, "onProgress" | "onGone">> & Pick<Options, "onProgress" | "onGone">;
+  private o: Required<Omit<Options, "onProgress" | "onGone">> &
+    Pick<Options, "onProgress" | "onGone">;
 
   constructor(o: Options) {
     this.o = { wait: sleep, now: Date.now, giveUpMs: 120_000, ...o };
@@ -96,21 +100,25 @@ export class Uploader {
         failingSince = null;
         delay = 500;
         this.o.onProgress?.(this.sentBytes, this.queue.length);
-      } else if ("gone" in r) {
+        continue;
+      }
+      if ("gone" in r) {
         this.finish("La PC cerró la toma");
         this.o.onGone?.();
-      } else if ("expected" in r) {
+        continue;
+      }
+      if ("expected" in r) {
         // Lo que la PC espera ya se mandó y se descartó: no hay forma de reponerlo.
         this.finish(`Se perdió el pedazo ${r.expected} de la toma`);
-      } else {
-        failingSince ??= this.o.now();
-        if (this.closed && this.o.now() - failingSince > this.o.giveUpMs) {
-          this.finish(`No pude mandar la toma a la PC: ${r.retry}`);
-          break;
-        }
-        await this.o.wait(delay);
-        delay = Math.min(delay * 2, 5_000);
+        continue;
       }
+      failingSince ??= this.o.now();
+      if (this.closed && this.o.now() - failingSince > this.o.giveUpMs) {
+        this.finish(`No pude mandar la toma a la PC: ${r.retry}`);
+        break;
+      }
+      await this.o.wait(delay);
+      delay = Math.min(delay * 2, 5_000);
     }
     this.running = false;
     if (this.closed && !this.queue.length) this.finish(null);

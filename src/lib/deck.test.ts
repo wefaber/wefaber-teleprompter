@@ -50,31 +50,31 @@ diapo: portada.png
   const folder = "C:\\Charlas\\wegraph";
 
   test("imagen", () => {
-    const s = audienceState(doc.points[0], folder, false, false);
+    const s = audienceState(doc.points[0], folder, { black: false, playing: false });
     expect(s.slide).toEqual({ path: "C:\\Charlas\\wegraph\\media\\portada.png", kind: "imagen" });
     expect(s.video).toBeNull();
     expect(s.title).toBe("Portada");
   });
 
   test("video con su rango", () => {
-    const s = audienceState(doc.points[1], folder, false, true);
+    const s = audienceState(doc.points[1], folder, { black: false, playing: true });
     expect(s.video).toEqual({ path: "C:\\Charlas\\wegraph\\media\\demo.mp4", start: 12, end: 40 });
     expect(s.playing).toBe(true);
   });
 
   test("sin diapositiva: título y viñetas", () => {
-    const s = audienceState(doc.points[2], folder, false, false);
+    const s = audienceState(doc.points[2], folder, { black: false, playing: false });
     expect(s.slide).toBeNull();
     expect(s.bullets).toEqual(["Solo texto"]);
     expect(s.missing).toBeNull();
   });
 
   test("sin carpeta avisa qué falta", () => {
-    expect(audienceState(doc.points[3], undefined, false, false).missing).toBe("portada.png");
+    expect(audienceState(doc.points[3], undefined, { black: false, playing: false }).missing).toBe("portada.png");
   });
 
   test("sin punto queda en negro", () => {
-    expect(audienceState(undefined, folder, false, false).black).toBe(false);
-    expect(audienceState(undefined, folder, true, false).id).toBe("");
+    expect(audienceState(undefined, folder, { black: false, playing: false }).black).toBe(false);
+    expect(audienceState(undefined, folder, { black: true, playing: false }).id).toBe("");
   });
 });

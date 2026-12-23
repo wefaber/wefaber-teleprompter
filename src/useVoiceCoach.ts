@@ -1,8 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+  type RefObject,
+} from "react";
 import type { Hint } from "./lib/coach";
 import type { Settings } from "./lib/settings";
 import { inTauri } from "./lib/speech";
-import { Announcer, EdgeSpeaker, SystemSpeaker, audioOutput, isHeadphones, type Speaker } from "./lib/voice";
+import {
+  Announcer,
+  EdgeSpeaker,
+  SystemSpeaker,
+  audioOutput,
+  isHeadphones,
+  type Speaker,
+} from "./lib/voice";
 
 /** Cada cuánto se mira si cambiaron los auriculares (AirPods que se conectan). */
 const OUTPUT_EVERY = 4_000;
@@ -21,11 +36,12 @@ function makeSpeaker(voice: string): Speaker {
   return new SystemSpeaker();
 }
 
-export function useVoiceCoach({ settings, hint, speaking }: Args) {
-  const mode = settings.voiceMode;
-  const [output, setOutput] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export function voiceEnabled(mode: Settings["voiceMode"], headphones: boolean): boolean {
+  return mode === "siempre" || (mode === "auriculares" && headphones);
+}
 
+function useAudioOutput(mode: Settings["voiceMode"]): string | null {
+  const [output, setOutput] = useState<string | null>(null);
   useEffect(() => {
     if (mode === "apagada" || !inTauri()) return;
     let alive = true;
@@ -40,35 +56,55 @@ export function useVoiceCoach({ settings, hint, speaking }: Args) {
       clearInterval(id);
     };
   }, [mode]);
+  return output;
+}
 
-  const headphones = isHeadphones(output);
-  const enabled = mode === "siempre" || (mode === "auriculares" && headphones);
-
+function useSpeaker(voice: string) {
+  const [error, setError] = useState<string | null>(null);
   const speaker = useRef<Speaker | null>(null);
   const fallback = useRef<Speaker>(new SystemSpeaker());
   useEffect(() => {
-    const s = makeSpeaker(settings.voice);
+    const s = makeSpeaker(voice);
     speaker.current = s;
     setError(null);
     return () => {
       if (s instanceof EdgeSpeaker) s.dispose();
       else s.stop();
     };
-  }, [settings.voice]);
+  }, [voice]);
+  return { speaker, fallback, error, setError };
+}
 
+function useSay(
+  speaker: RefObject<Speaker | null>,
+  fallback: RefObject<Speaker>,
+  setError: Dispatch<SetStateAction<string | null>>,
+) {
   /** Si Edge falla (sin internet, o cambió el servicio), dice lo mismo con la de Windows. */
-  const say = useCallback(async (text: string) => {
-    const s = speaker.current;
-    if (!s) return;
-    try {
-      await s.speak(text);
-    } catch (e) {
-      if (s instanceof SystemSpeaker) return;
-      setError(`${e instanceof Error ? e.message : String(e)}. Uso la voz de Windows.`);
-      await fallback.current.speak(text);
-    }
-  }, []);
+  return useCallback(
+    async (text: string) => {
+      const s = speaker.current;
+      if (!s) return;
+      try {
+        await s.speak(text);
+      } catch (e) {
+        if (s instanceof SystemSpeaker) return;
+        setError(`${e instanceof Error ? e.message : String(e)}. Uso la voz de Windows.`);
+        await fallback.current.speak(text);
+      }
+    },
+    [speaker, fallback, setError],
+  );
+}
 
+function useAnnouncer(
+  enabled: boolean,
+  hint: Hint | null,
+  flags: { speaking: boolean },
+  say: (text: string) => Promise<void>,
+  speaker: RefObject<Speaker | null>,
+) {
+  const { speaking } = flags;
   const announcer = useRef(new Announcer());
   const speakingRef = useRef(speaking);
   speakingRef.current = speaking;
@@ -90,9 +126,17 @@ export function useVoiceCoach({ settings, hint, speaking }: Args) {
       if (text) void say(text).finally(() => a.done(Date.now()));
     }, TICK_MS);
     return () => clearInterval(id);
-  }, [enabled, say]);
+  }, [enabled, say, speaker]);
+}
 
+export function useVoiceCoach({ settings, hint, speaking }: Args) {
+  const mode = settings.voiceMode;
+  const output = useAudioOutput(mode);
+  const { speaker, fallback, error, setError } = useSpeaker(settings.voice);
+  const headphones = isHeadphones(output);
+  const enabled = voiceEnabled(mode, headphones);
+  const say = useSay(speaker, fallback, setError);
+  useAnnouncer(enabled, hint, { speaking }, say, speaker);
   const test = useCallback(() => void say("Así suena la voz del coach. Más lento."), [say]);
-
   return { output, headphones, enabled, error, test };
 }

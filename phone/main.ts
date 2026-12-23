@@ -5,7 +5,13 @@
  * protocolo de src/lib/phone-protocol.ts; una app nativa podría reemplazarla.
  */
 
-import { parse, type Facing, type PhoneScript, type ToPc, type ToPhone } from "../src/lib/phone-protocol";
+import {
+  parse,
+  type Facing,
+  type PhoneScript,
+  type ToPc,
+  type ToPhone,
+} from "../src/lib/phone-protocol";
 import { phoneFormats, Uploader, type PhoneFormat, type PostResult } from "../src/lib/phone-take";
 
 const FACING_KEY = "apuntador:camara";
@@ -48,7 +54,8 @@ function renderClock() {
   $("clock").classList.toggle("paused", !clock.running);
   const rec = $("rec");
   rec.hidden = clock.recMs === null;
-  if (clock.recMs !== null) rec.textContent = `● REC ${mmss(clock.recMs + since)}${backlog > 2 ? ` · ${backlog} s por subir` : ""}`;
+  if (clock.recMs !== null)
+    rec.textContent = `● REC ${mmss(clock.recMs + since)}${backlog > 2 ? ` · ${backlog} s por subir` : ""}`;
 }
 setInterval(renderClock, 250);
 
@@ -63,7 +70,9 @@ function setLight(color: string) {
 /** La barra de Safari del mismo color que el fondo. */
 function syncThemeColor() {
   const light = getComputedStyle(document.body).getPropertyValue("--light").trim() || "#ffffff";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", facing === "user" ? light : "#000000");
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", facing === "user" ? light : "#000000");
 }
 
 function readFacing(): Facing {
@@ -97,7 +106,13 @@ function send(msg: ToPc) {
 
 function sendStatus() {
   const s = stream?.getVideoTracks()[0]?.getSettings();
-  send({ type: "status", facing, width: s?.width ?? 0, height: s?.height ?? 0, error: cameraError });
+  send({
+    type: "status",
+    facing,
+    width: s?.width ?? 0,
+    height: s?.height ?? 0,
+    error: cameraError,
+  });
 }
 
 async function openCamera(f: Facing): Promise<MediaStream> {
@@ -149,7 +164,10 @@ async function tunePreview(sender: RTCRtpSender, track: MediaStreamTrack) {
   const params = sender.getParameters();
   if (!params.encodings?.length) params.encodings = [{}];
   params.encodings[0]!.maxBitrate = PREVIEW_BITRATE;
-  params.encodings[0]!.scaleResolutionDownBy = Math.max(1, Math.max(width, height) / PREVIEW_LONG_SIDE);
+  params.encodings[0]!.scaleResolutionDownBy = Math.max(
+    1,
+    Math.max(width, height) / PREVIEW_LONG_SIDE,
+  );
   try {
     await sender.setParameters(params);
   } catch {
@@ -167,13 +185,15 @@ async function offer() {
   if (!stream) return;
   const peer = new RTCPeerConnection({ iceServers: [] });
   pc = peer;
-  peer.onicecandidate = (e) => send({ type: "ice", candidate: e.candidate ? e.candidate.toJSON() : null });
+  peer.onicecandidate = (e) =>
+    send({ type: "ice", candidate: e.candidate ? e.candidate.toJSON() : null });
   peer.onconnectionstatechange = () => {
     if (pc !== peer) return;
     const s = peer.connectionState;
     if (s === "connected") showLive();
     else if (s === "connecting") setStatus("Conectando la imagen…");
-    else if (s === "failed") setStatus("No se pudo pasar la imagen. Probá con los dos en el mismo WiFi.");
+    else if (s === "failed")
+      setStatus("No se pudo pasar la imagen. Probá con los dos en el mismo WiFi.");
   };
   for (const track of stream.getVideoTracks()) {
     const sender = peer.addTrack(track, stream);
@@ -184,55 +204,85 @@ async function offer() {
   send({ type: "offer", sdp: desc.sdp ?? "" });
 }
 
-async function onMessage(msg: ToPhone) {
-  switch (msg.type) {
-    case "peer":
-      pcHere = msg.connected;
-      if (msg.connected) {
-        setStatus("PC encontrada, conectando…");
-        sendStatus();
-        await offer();
-      } else {
-        closePeer();
-        setStatus("Esperando la PC… (abrí la vista previa del iPhone)");
-      }
-      break;
-    case "answer":
-      await pc?.setRemoteDescription({ type: "answer", sdp: msg.sdp });
-      break;
-    case "ice":
-      if (pc && msg.candidate) await pc.addIceCandidate(msg.candidate).catch(() => {});
-      break;
-    case "facing":
-      if (msg.facing !== facing) await useFacing(msg.facing);
-      break;
-    case "script":
-      script = msg.script;
-      renderScript();
-      break;
-    case "restart":
-      await offer();
-      break;
-    case "clock":
-      clock = { elapsedMs: msg.elapsedMs, running: msg.running, recMs: msg.recMs, at: performance.now() };
-      renderClock();
-      break;
-    case "light":
-      setLight(msg.color);
-      break;
-    case "record":
-      await startTake(msg.take, msg.bitrate);
-      break;
-    case "record-stop":
-      stopTake(msg.take);
-      break;
+async function handlePeer(msg: Extract<ToPhone, { type: "peer" }>) {
+  pcHere = msg.connected;
+  if (msg.connected) {
+    setStatus("PC encontrada, conectando…");
+    sendStatus();
+    await offer();
+  } else {
+    closePeer();
+    setStatus("Esperando la PC… (abrí la vista previa del iPhone)");
   }
+}
+
+async function handleAnswer(msg: Extract<ToPhone, { type: "answer" }>) {
+  await pc?.setRemoteDescription({ type: "answer", sdp: msg.sdp });
+}
+
+async function handleIce(msg: Extract<ToPhone, { type: "ice" }>) {
+  if (pc && msg.candidate) await pc.addIceCandidate(msg.candidate).catch(() => {});
+}
+
+async function handleFacing(msg: Extract<ToPhone, { type: "facing" }>) {
+  if (msg.facing !== facing) await useFacing(msg.facing);
+}
+
+function handleScript(msg: Extract<ToPhone, { type: "script" }>) {
+  script = msg.script;
+  renderScript();
+}
+
+function handleClock(msg: Extract<ToPhone, { type: "clock" }>) {
+  clock = {
+    elapsedMs: msg.elapsedMs,
+    running: msg.running,
+    recMs: msg.recMs,
+    at: performance.now(),
+  };
+  renderClock();
+}
+
+function handleLight(msg: Extract<ToPhone, { type: "light" }>) {
+  setLight(msg.color);
+}
+
+function handleRecord(msg: Extract<ToPhone, { type: "record" }>) {
+  return startTake(msg.take, msg.bitrate);
+}
+
+function handleRecordStop(msg: Extract<ToPhone, { type: "record-stop" }>) {
+  stopTake(msg.take);
+}
+
+type Handler = (msg: ToPhone) => void | Promise<void>;
+
+const HANDLERS: Record<ToPhone["type"], Handler> = {
+  peer: (msg) => handlePeer(msg as Extract<ToPhone, { type: "peer" }>),
+  answer: (msg) => handleAnswer(msg as Extract<ToPhone, { type: "answer" }>),
+  ice: (msg) => handleIce(msg as Extract<ToPhone, { type: "ice" }>),
+  facing: (msg) => handleFacing(msg as Extract<ToPhone, { type: "facing" }>),
+  script: (msg) => handleScript(msg as Extract<ToPhone, { type: "script" }>),
+  restart: () => offer(),
+  clock: (msg) => handleClock(msg as Extract<ToPhone, { type: "clock" }>),
+  light: (msg) => handleLight(msg as Extract<ToPhone, { type: "light" }>),
+  record: (msg) => handleRecord(msg as Extract<ToPhone, { type: "record" }>),
+  "record-stop": (msg) => handleRecordStop(msg as Extract<ToPhone, { type: "record-stop" }>),
+};
+
+async function onMessage(msg: ToPhone) {
+  // Una PC más nueva puede mandar un tipo que esta página no conoce: se ignora.
+  await HANDLERS[msg.type]?.(msg);
 }
 
 async function postChunk(id: string, seq: number, ext: string, chunk: Blob): Promise<PostResult> {
   const q = new URLSearchParams({ t: token, take: id, seq: String(seq), ext });
   try {
-    const r = await fetch(`/rec?${q}`, { method: "POST", body: chunk, headers: { "Content-Type": "application/octet-stream" } });
+    const r = await fetch(`/rec?${q}`, {
+      method: "POST",
+      body: chunk,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
     if (r.ok) return { ok: true };
     if (r.status === 404) return { gone: true };
     if (r.status === 409) return { expected: ((await r.json()) as { expected: number }).expected };
@@ -262,7 +312,12 @@ async function startTake(id: string, bitrate: number) {
         continue;
       }
       begin(id, tried.recorder, tried.first, format);
-      send({ type: "recording", take: id, mime: format.mime, error: audio.length ? null : "Sin micrófono del iPhone: se graba solo la imagen" });
+      send({
+        type: "recording",
+        take: id,
+        mime: format.mime,
+        error: audio.length ? null : "Sin micrófono del iPhone: se graba solo la imagen",
+      });
       return;
     }
   } finally {
@@ -273,10 +328,18 @@ async function startTake(id: string, bitrate: number) {
 }
 
 /** Arranca y espera el primer pedazo con datos: recién ahí el formato anda. */
-function tryFormat(media: MediaStream, format: PhoneFormat, bitrate: number): Promise<{ recorder: MediaRecorder; first: Blob } | { error: string }> {
+function tryFormat(
+  media: MediaStream,
+  format: PhoneFormat,
+  bitrate: number,
+): Promise<{ recorder: MediaRecorder; first: Blob } | { error: string }> {
   let recorder: MediaRecorder;
   try {
-    recorder = new MediaRecorder(media, { mimeType: format.mime, videoBitsPerSecond: bitrate, audioBitsPerSecond: 256_000 });
+    recorder = new MediaRecorder(media, {
+      mimeType: format.mime,
+      videoBitsPerSecond: bitrate,
+      audioBitsPerSecond: 256_000,
+    });
   } catch (e) {
     return Promise.resolve({ error: e instanceof Error ? e.message : String(e) });
   }
@@ -321,7 +384,13 @@ function begin(id: string, recorder: MediaRecorder, first: Blob, format: PhoneFo
 
 function stopTake(id: string) {
   if (take?.id !== id) {
-    send({ type: "recorded", take: id, chunks: 0, bytes: 0, error: "El iPhone no estaba grabando esa toma" });
+    send({
+      type: "recorded",
+      take: id,
+      chunks: 0,
+      bytes: 0,
+      error: "El iPhone no estaba grabando esa toma",
+    });
     return;
   }
   take.requested = true;
@@ -333,7 +402,9 @@ async function finishTake(current: Take) {
   if (take === current) take = null;
   backlog = 0;
   $<HTMLButtonElement>("flip").disabled = false;
-  const cut = current.requested ? null : "La grabación del iPhone se cortó (¿se bloqueó la pantalla?)";
+  const cut = current.requested
+    ? null
+    : "La grabación del iPhone se cortó (¿se bloqueó la pantalla?)";
   send({ type: "recorded", take: current.id, ...result, error: result.error ?? cut });
 }
 
@@ -351,7 +422,9 @@ async function openMic() {
 
 function connect() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(`${proto}//${location.host}/ws?role=phone&t=${encodeURIComponent(token)}`);
+  const socket = new WebSocket(
+    `${proto}//${location.host}/ws?role=phone&t=${encodeURIComponent(token)}`,
+  );
   ws = socket;
   setStatus("Buscando la PC…");
   socket.onopen = () => send({ type: "hello", device: navigator.userAgent });
@@ -369,7 +442,9 @@ function connect() {
 }
 
 function renderScript() {
-  $("section").textContent = script ? `${script.section} · ${script.index + 1}/${script.total}` : "";
+  $("section").textContent = script
+    ? `${script.section} · ${script.index + 1}/${script.total}`
+    : "";
   $("title").textContent = script?.title ?? (pcHere ? "" : "Esperando el guion de la PC");
   const list = $("bullets");
   list.replaceChildren(
@@ -380,7 +455,11 @@ function renderScript() {
       return li;
     }),
   );
-  $("next-label").textContent = script?.next ? (script.nextSection ? `Después · ${script.nextSection}` : "Después") : "";
+  $("next-label").textContent = script?.next
+    ? script.nextSection
+      ? `Después · ${script.nextSection}`
+      : "Después"
+    : "";
   $("next-title").textContent = script?.next ?? "";
   $("next-bullets").replaceChildren(
     ...(script?.nextBullets ?? []).map((b) => {
@@ -395,7 +474,9 @@ function renderScript() {
 // Que la pantalla no se apague: si se bloquea, Safari corta la cámara.
 let lock: { release: () => Promise<void> } | null = null;
 async function keepAwake() {
-  const nav = navigator as unknown as { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
+  const nav = navigator as unknown as {
+    wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> };
+  };
   try {
     lock = (await nav.wakeLock?.request("screen")) ?? null;
   } catch {
@@ -418,4 +499,7 @@ $("go").addEventListener("click", async () => {
   connect();
 });
 
-$("flip").addEventListener("click", () => void useFacing(facing === "user" ? "environment" : "user"));
+$("flip").addEventListener(
+  "click",
+  () => void useFacing(facing === "user" ? "environment" : "user"),
+);
